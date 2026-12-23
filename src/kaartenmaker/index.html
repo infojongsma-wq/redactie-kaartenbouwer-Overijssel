@@ -157,7 +157,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 .rampb{border:1px solid var(--lijn2);border-radius:var(--r1);background:#fff;padding:8px 9px 7px;text-align:left;font-size:12.5px;font-weight:500}
 .rampb i{display:block;height:12px;border-radius:3px;margin-bottom:6px}
 .note{background:var(--vlak);border-radius:var(--r1);padding:11px 13px;font-size:13px;line-height:1.45;color:var(--mute);margin:12px 0;text-wrap:pretty}
-.note b{color:var(--donker);font-weight:600}
+.note b{color:var(--donker);font-weight:600}.note a{color:var(--blauw-d);font-weight:600;text-underline-offset:3px}
 .note.warn{background:#FFF7E7;color:#5F4200}.note.warn b{color:#5F4200}
 .empty{border:1px dashed var(--rand);border-radius:var(--r2);padding:22px 20px;text-align:center;color:var(--mute);font-size:13px;margin:4px 0 14px;text-wrap:pretty}
 .empty .ui{width:26px;height:26px;margin:0 auto 9px;color:var(--blauw);stroke-width:1.6}.empty b{display:block;color:var(--donker);font-size:14px;font-weight:600;margin-bottom:2px}
@@ -1244,6 +1244,8 @@ function openMaps(){
   const maps=ls(LS_MAPS)||[];
   $('#dialog').innerHTML='<div class="dialog-head"><div><h2>Mijn kaarten</h2><p class="lead">Opgeslagen in deze browser. Gebruik een projectbestand om een kaart met een collega te delen.</p></div><button type="button" class="icon" data-close aria-label="Sluiten">'+ui('x')+'</button></div>'+
     (maps.length?'<div class="gallery">'+maps.map((m,i)=>'<div class="tile"><button type="button" class="open" data-map="'+i+'" aria-label="Open '+esc(m.cfg.name||m.cfg.text.title||'Naamloze kaart')+'"><div class="thumb'+(m.cfg.theme==='transp'?' ruit'+(m.cfg.letters==='wit'?' d':''):'')+'">'+thumb(normalize(m.cfg))+'</div></button><div class="meta"><div><b>'+esc(m.cfg.name||m.cfg.text.title||'Naamloze kaart')+'</b><small>'+new Date(m.t).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</small></div><button type="button" class="icon sq" data-delmap="'+i+'" data-tip="Verwijderen" aria-label="Verwijder '+esc(m.cfg.name||m.cfg.text.title||'naamloze kaart')+'">'+ui('trash')+'</button></div></div>').join('')+'</div>':empty('folder','Nog geen kaarten opgeslagen','Klik rechtsboven op Opslaan om je huidige kaart hier te bewaren.'))+
+    /* op de website: de kaarten van de vorige tool, met de gedeelde bibliotheek, staan een map verder */
+    (BUNDLE&&BUNDLE.oud&&location.protocol!=='file:'?'<div class="note" style="margin-top:18px"><b>Zoek je een kaart uit de vorige kaartenbouwer?</b> Die staat er nog, met de gedeelde bibliotheek van de redactie. <a href="'+BUNDLE.oud+'">Open de vorige kaartenbouwer</a></div>':'')+
     '<div style="margin-top:20px"><button type="button" class="btn" data-openproject>'+ui('upload')+'Projectbestand openen</button></div>';
   openModal();
 }

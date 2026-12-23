@@ -2,12 +2,12 @@
 """
 build_kaartenmaker.py — de Kaartenmaker samenvoegen tot een enkel HTML-bestand.
 
-    python3 build/build_kaartenmaker.py   ->   kaartenmaker/index.html
+    python3 build/build_kaartenmaker.py   ->   index.html
                                                dist/kaartenmaker-overijssel.html
 
 Zelfde afspraak als bij build_app.py: twee bestanden met byte voor byte dezelfde
-inhoud. `kaartenmaker/index.html` is wat Vercel serveert op /kaartenmaker/, het
-bestand in `dist/` is om te downloaden en lokaal te openen.
+inhoud. `index.html` in de hoofdmap is wat Vercel op de voorpagina zet, het bestand
+in `dist/` is om te downloaden en lokaal te openen.
 
 Het lettertype Roobert zit er bewust niet in: deze repo is openbaar en het
 lettertype wordt niet meegeleverd. Dit script stopt als het er toch in belandt.
@@ -21,7 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src", "kaartenmaker")
 DATA = os.path.join(ROOT, "data", "kaartenmaker")
-UIT = (os.path.join(ROOT, "kaartenmaker", "index.html"),
+UIT = (os.path.join(ROOT, "index.html"),
        os.path.join(ROOT, "dist", "kaartenmaker-overijssel.html"))
 
 # In src/ staan de twee scripts los, zodat je ze apart kunt lezen en controleren.
@@ -52,7 +52,7 @@ def main():
             sys.exit("%s bevat </script> en kan zo niet worden ingebed" % naam)
 
     uit = html.replace(LOS,
-                       "<script>window.__BUNDLE={geo:" + geo + ",assets:" + logo + "};</script>\n"
+                       "<script>window.__BUNDLE={geo:" + geo + ",assets:" + logo + ',oud:"/kaartenbouwer/"};</script>\n'
                        '<script id="src-rt">' + rt + "</script>\n"
                        '<script id="src-street">' + straat + "</script>")
 

@@ -9,9 +9,10 @@ Downloaden, dubbelklikken, klaar. Geen installatie, geen server, geen buildstap,
 geen internetverbinding, geen cookies, geen derde partij. Alles wat je invoert
 blijft op je eigen computer.
 
-> **Er staan twee tools in deze repo.** Alles hieronder gaat over de kaartenbouwer
-> op de voorpagina. De nieuwere **Kaartenmaker** staat ernaast op `/kaartenmaker/`
-> en heeft een eigen hoofdstuk: [De Kaartenmaker](#de-kaartenmaker).
+> **Er staan twee tools in deze repo.** Op de voorpagina van de website staat de
+> **Kaartenmaker**; die heeft een eigen hoofdstuk: [De Kaartenmaker](#de-kaartenmaker).
+> De rest van deze uitleg gaat over de **kaartenbouwer**, de vorige tool. Die staat nog
+> op `/kaartenbouwer/`, met de gedeelde bibliotheek van de redactie.
 
 ---
 
@@ -210,7 +211,7 @@ CC BY 4.0. De tool zet die bron er dan vanzelf bij.
 
 ```
 dist/kaartenbouwer-overijssel.html   het eindproduct — dit geef je aan de redactie
-index.html                           hetzelfde bestand; dit serveert Vercel
+kaartenbouwer/index.html             hetzelfde bestand; dit serveert Vercel op /kaartenbouwer/
 vercel.json · .vercelignore          publicatie-instellingen, zie docs/VERCEL.md
 .github/workflows/controle.yml       bewaakt dat de publicatie bij de bron past
 api/inloggen.js                      één wachtwoord voor de redactie, sessiekoekje
@@ -249,7 +250,7 @@ python3 build/build_app.py
 ```
 
 Dat schrijft twee bestanden met dezelfde inhoud: `dist/kaartenbouwer-overijssel.html`
-om te downloaden, en `index.html` in de hoofdmap voor Vercel. **Commit ze allebei** —
+om te downloaden, en `kaartenbouwer/index.html` voor Vercel. **Commit ze allebei** —
 er wordt online niets gebouwd, dus wat er in de repo staat is wat er live gaat. De
 controle in GitHub Actions faalt als je het vergeet.
 
@@ -259,8 +260,8 @@ De data zit ingebed in het HTML-bestand. Dat moet ook: een browser mag vanaf
 ### Publiceren
 
 Een push naar `main` zet de kaartenbouwer vanzelf online; er is geen knop en geen
-handmatige stap. Vercel bouwt niets — het pakt `index.html` uit de hoofdmap en zet
-die neer. Bewust: de app heeft geen buildstap nodig, en elke buildstap in de cloud
+handmatige stap. Vercel bouwt niets — het pakt de `index.html`-bestanden uit de repo
+en zet die neer. Bewust: de app heeft geen buildstap nodig, en elke buildstap in de cloud
 is iets dat stuk kan gaan. Om diezelfde reden staat er geen `package.json` in de
 hoofdmap; dan zou Vercel een Node-project vermoeden en alsnog willen bouwen.
 
@@ -296,36 +297,37 @@ Het inrichten (database koppelen, wachtwoord zetten) staat in
 
 ### De Kaartenmaker
 
-Een tweede, losstaande tool op `/kaartenmaker/`, ook als los bestand:
+De tool op de voorpagina, ook als los bestand:
 [`dist/kaartenmaker-overijssel.html`](dist/kaartenmaker-overijssel.html). Hij werkt in
 zes stappen (kaart, tekst, data, stijl, animatie, publiceren) en kan een paar dingen
-die de voorpagina niet heeft: Excel en CSV inladen, straat- en routekaarten,
+die de kaartenbouwer niet heeft: Excel en CSV inladen, straat- en routekaarten,
 animaties als MP4 of als doorzichtige PNG-reeks, en interactieve kaarten om in een
 artikel te zetten.
 
 ```
-kaartenmaker/index.html              dit serveert Vercel op /kaartenmaker/
+index.html                           dit serveert Vercel op de voorpagina
 dist/kaartenmaker-overijssel.html    hetzelfde bestand, om te downloaden
 src/kaartenmaker/index.html          schil, huisstijl, bediening en export
 src/kaartenmaker/rt.js               tekent de kaart (SVG); gaat mee in interactieve kaarten
 src/kaartenmaker/street.js           straatkaart (MapLibre)
 data/kaartenmaker/geo.json           grenzen, wegen, rivieren en plaatsen
 data/kaartenmaker/logo.json          het logo in blauw en wit
-build/build_kaartenmaker.py          src + data -> kaartenmaker/ en dist/
+build/build_kaartenmaker.py          src + data -> index.html en dist/
 ```
 
 Na een wijziging: `python3 build/build_kaartenmaker.py`, en commit beide bestanden.
 
-Wat anders is dan bij de voorpagina:
+Wat anders is dan bij de kaartenbouwer:
 
 - **De bibliotheek is niet gedeeld.** *Mijn kaarten* staat in de browser van de
   redacteur, ook op de website. Doorgeven gaat met een projectbestand (stap 6, Delen).
   De twee tools lezen elkaars kaarten niet, en hun opslag zit elkaar niet in de weg.
+  In *Mijn kaarten* staat een link naar de vorige kaartenbouwer.
 - **Straatkaarten en MP4 gebruiken internet.** De straatkaart haalt tegels bij
   OpenFreeMap en software bij unpkg, adressen komen van PDOK, routes van
   routing.openstreetmap.de, en de MP4-software van jsdelivr. Al het andere werkt
   zonder verbinding.
-- **Roobert zit er niet in**, net als bij de voorpagina: het moet op de computer
+- **Roobert zit er niet in**, net als bij de kaartenbouwer: het moet op de computer
   staan, anders verschijnt een waarschuwing en gebruikt de kaart Arial. Voor PNG, SVG
   en video is dat genoeg. Een *interactieve* kaart gebruikt het lettertype van de
   lezer, en die ziet dus Arial. Het bouwscript stopt als er toch een lettertype in
