@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTV Oost Kaartenmaker</title>
+<style>
+/* Indeling: Oost Blauwe routebalk links met de stappen als haltes, werkbalk boven, invoerpaneel, live kaart rechts.
+   De blauwe balk is het enige grote kleurvlak. De stip staat alleen op hoofdknoppen; gereedschap heeft een lijnicoon. */
+:root{
+  --blauw:#1361FF; --blauw-d:#0C4FDB; --donker:#131720; --licht:#E7EEF9; --wit:#FFFFFF; --geel:#FFAF16; --rood:#FF4242; --groen:#ABBF3D;
+  --mute:#4F5B70; --lijn:#DDE4F0; --lijn2:#C3CEE1; --rand:#8794AE; --vlak:#F4F7FC; --kies:#F1F5FF;
+  --paneel:388px; --r1:8px; --r2:12px; --r3:18px; --pad:22px;
+  --out:cubic-bezier(.23,1,.32,1);
+  --font:'Roobert',Arial,Helvetica,sans-serif;
+  color-scheme:light; accent-color:var(--blauw);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font-family:var(--font);color:var(--donker);background:var(--wit);font-size:14px;line-height:1.45;display:grid;grid-template-columns:92px minmax(0,1fr);grid-template-rows:60px minmax(0,1fr);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blauw);outline-offset:2px}
+h2{font-size:21px;line-height:1.2;margin:0 0 5px;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h3{font-size:14px;line-height:1.3;margin:24px 0 10px;font-weight:700}
+p{margin:0 0 10px;text-wrap:pretty}
+.lead{color:var(--mute);margin-bottom:18px;text-wrap:pretty}
+.ui{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* routebalk: de stappen als haltes, de huidige halte is een speld die naar het paneel wijst */
+.rail{grid-row:1/3;background:var(--blauw);color:#fff;display:flex;flex-direction:column;align-items:center;padding:19px 0 16px;overflow:auto;scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+.rail img{width:58px;height:auto;display:block;flex:none;margin-bottom:28px}
+.steps{display:flex;flex-direction:column;width:100%}
+.steps button{position:relative;border:0;background:none;color:#fff;padding:0 0 26px;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500;line-height:16px}
+.steps button::before{content:'';position:absolute;left:50%;top:58px;bottom:2px;width:2px;margin-left:-1px;background:rgba(255,255,255,.42)}
+.steps button.past::before{background:#fff}
+.steps button:last-child{padding-bottom:0}.steps button:last-child::before{display:none}
+.steps b{position:relative;font-weight:inherit;background:var(--blauw);padding:0 3px 3px}
+.steps i{position:relative;width:32px;height:32px;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px}
+.steps i::before{content:'';position:absolute;inset:1px;border-radius:50%;border:2px solid #fff;background:var(--blauw)}
+.steps i span{position:relative}
+.steps .on{font-weight:700}
+.steps .on i{color:var(--blauw)}
+.steps .on i::before{inset:-1px;background:#fff;border-radius:50% 3px 50% 50%;transform:rotate(45deg)}
+.steps button:focus-visible{outline:0}.steps button:focus-visible i{outline:2px solid #fff;outline-offset:4px;border-radius:50%}
+
+/* werkbalk */
+.top{display:flex;align-items:center;gap:12px;padding:0 20px 0 var(--pad);border-bottom:1px solid var(--lijn);min-width:0}
+.top .app{font-weight:700;font-size:16px;letter-spacing:-.01em;white-space:nowrap}
+#mapname{field-sizing:content;width:260px;min-width:150px;max-width:340px;height:36px;border:1px solid transparent;border-radius:var(--r1);padding:0 12px;background:var(--vlak);font-weight:500;text-overflow:ellipsis}
+@supports (field-sizing:content){#mapname{width:auto}}
+.pillw{flex:none;font-size:12.5px;font-weight:600;line-height:26px;padding:0 11px;border-radius:999px;background:#FFE4B0;color:#5F4200;white-space:nowrap}
+#savestate{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.top-actions{display:flex;gap:6px;margin-left:auto;align-items:center;flex:none}
+.top-actions hr{width:1px;height:24px;border:0;background:var(--lijn);margin:0 6px}
+#btnSave{margin-left:6px}
+
+/* knoppen */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--lijn2);background:#fff;font-weight:600;font-size:13.5px;line-height:1.2;white-space:nowrap;text-decoration:none}
+.btn::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--blauw);flex:none}
+.btn.dark{background:var(--donker);color:#fff;border-color:var(--donker)}
+.btn.blue{background:var(--blauw);color:#fff;border-color:var(--blauw)}
+.btn.blue::before{background:#fff}
+.btn.sm{min-height:32px;padding:0 13px;font-size:13px}
+.btn.q::before,.btn:has(>.ui)::before{display:none}
+.btn.q{border-color:transparent;background:none;padding:0 12px}
+.btn:has(>.ui){padding-left:11px}.btn.sm:has(>.ui){padding-left:10px}.btn .ui{width:17px;height:17px}
+.btn.on{background:var(--licht);border-color:var(--blauw);color:var(--blauw-d)}
+.btn[disabled],.icon[disabled]{color:#97A2B7;cursor:default}.btn.blue[disabled]{background:#A9C4FF;border-color:#A9C4FF;color:#fff}
+.icon{width:36px;height:36px;border-radius:999px;border:1px solid transparent;background:none;display:inline-grid;place-items:center;padding:0;flex:none}
+.icon.sq{border-radius:var(--r1);width:32px;height:32px}
+.icon.solid{background:var(--blauw);color:#fff}
+.link{border:0;background:none;padding:4px 0;font-weight:600;font-size:13px;color:var(--blauw-d);text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}
+.btn,.icon,.card,.tile,.theme,.rampb,.dlb,.toolb,.drop{transition:transform 140ms var(--out),background-color 120ms ease,border-color 120ms ease,color 120ms ease}
+.btn:active:not([disabled]),.icon:active:not([disabled]),.toolb:active{transform:scale(.97)}
+.card:active,.tile:active,.theme:active,.dlb:active,.drop:active{transform:scale(.985)}
+@media (hover:hover) and (pointer:fine){
+  .steps button:not(.on):hover i::before{background:var(--blauw-d)}
+  .steps button:not(.on):hover b{text-decoration:underline;text-underline-offset:3px}
+  #mapname:hover{border-color:var(--lijn2)}
+  .btn:hover:not([disabled]){border-color:var(--blauw)}
+  .btn.q:hover:not([disabled]),.icon:hover:not([disabled]){background:var(--licht);border-color:transparent}
+  .btn.blue:hover:not([disabled]),.icon.solid:hover:not([disabled]){background:var(--blauw-d);border-color:var(--blauw-d)}
+  .btn.dark:hover:not([disabled]){background:#2A3142;border-color:#2A3142}
+  .card:hover,.tile:hover,.theme:hover,.rampb:hover,.dlb:hover,.toolb:hover,.icb:hover{border-color:var(--blauw)}
+  .link:hover{text-decoration-color:currentColor}
+  .seg button:not(.on):hover,.tabs button:not(.on):hover{color:var(--blauw-d)}
+  .mk-row:hover{background:var(--vlak)}
+}
+
+/* hoofdindeling */
+main{min-height:0;min-width:0;display:grid;grid-template-columns:var(--paneel) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.panel{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--lijn)}
+#pane{flex:1;overflow:auto;padding:22px var(--pad) 30px;scrollbar-width:thin;scrollbar-color:var(--lijn2) transparent;overscroll-behavior:contain}
+#pane h3{border-top:1px solid var(--lijn);padding-top:20px;margin:22px 0 12px}
+#pane h3.first{border-top:0;padding-top:0;margin-top:0}
+.panel-foot #btnPrev{margin-left:-12px}
+.panel-foot{display:flex;justify-content:space-between;align-items:center;padding:11px var(--pad);border-top:1px solid var(--lijn)}
+
+/* velden */
+.f{display:block;margin-bottom:14px}
+.fl{display:block;font-weight:500;font-size:13px;margin-bottom:6px}
+.fh{display:block;font-size:12.5px;line-height:1.4;color:var(--mute);margin-top:6px;text-wrap:pretty}
+input[type=text],input[type=url],input[type=search],select,textarea{width:100%;border:1px solid var(--rand);border-radius:var(--r1);padding:8px 11px;background-color:#fff;min-height:38px;transition:border-color 120ms ease,box-shadow 120ms ease}
+textarea{resize:vertical;min-height:64px;display:block}
+::placeholder{color:#6B778D;opacity:1}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23131720' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 10l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;background-size:18px}
+input[type=text]:focus,input[type=url]:focus,input[type=search]:focus,select:focus,textarea:focus,#mapname:focus{border-color:var(--blauw);background-color:#fff;outline:0;box-shadow:0 0 0 3px rgba(19,97,255,.2)}
+.srch{position:relative;display:block}.srch .ui{position:absolute;left:11px;top:10px;color:var(--mute);pointer-events:none}.srch input{padding-left:37px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+/* schakelaars: naam links, schakelaar rechts, zodat je de stand in één kolom kunt aflezen */
+.tog{position:relative;display:flex;flex-direction:row-reverse;justify-content:space-between;gap:16px;align-items:flex-start;padding:9px 0;cursor:pointer;font-weight:500}
+.tog>span:last-child{min-width:0;flex:1}
+.tog input{position:absolute;right:0;top:9px;width:38px;height:22px;margin:0;opacity:0;cursor:pointer}
+.tog .sw{flex:none;width:38px;height:22px;border-radius:999px;background:var(--rand);position:relative;transition:background-color 160ms ease}
+.tog .sw::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform 180ms var(--out)}
+.tog input:checked+.sw{background:var(--blauw)}.tog input:checked+.sw::after{transform:translateX(16px)}
+.tog input:focus-visible+.sw{outline:2px solid var(--blauw);outline-offset:2px}
+.tog small{display:block;color:var(--mute);font-size:12.5px;font-weight:400;line-height:1.4;margin-top:1px;text-wrap:pretty}
+.seg{display:flex;background:var(--licht);border-radius:999px;padding:3px;gap:2px}
+.seg button{flex:1 1 auto;min-width:0;min-height:30px;border:1px solid transparent;background:none;border-radius:999px;padding:0 8px;font-size:13px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.seg button.on{background:#fff;border-color:var(--lijn2);font-weight:600;color:var(--blauw-d)}
+.seg .ui{width:16px;height:16px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:22px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--lijn2)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--lijn2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--blauw);border:3px solid #fff;outline:1.5px solid var(--blauw)}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--blauw);border:3px solid #fff;outline:1.5px solid var(--blauw)}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.card{position:relative;border:1px solid var(--lijn2);border-radius:var(--r2);background:#fff;padding:0 0 11px;text-align:left;display:flex;flex-direction:column;overflow:hidden}
+.card svg:not(.ui){width:100%;height:auto;aspect-ratio:120/70;background:var(--vlak);display:block;margin-bottom:9px}
+.card b{font-size:13.5px;font-weight:600;padding:0 12px}.card>span{font-size:12.5px;color:var(--mute);line-height:1.35;padding:1px 12px 0}
+.card.on,.theme.on,.rampb.on{border-color:var(--blauw)}
+.card.on::before,.theme.on::before{content:'';position:absolute;inset:0;border-radius:11px;box-shadow:inset 0 0 0 1px var(--blauw);pointer-events:none}.rampb.on{box-shadow:inset 0 0 0 1px var(--blauw)}
+.card.on::after,.theme.on::after{content:'';position:absolute;right:8px;top:8px;width:20px;height:20px;border-radius:50%;background:var(--blauw) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-8.5'/%3E%3C/svg%3E") center/14px no-repeat;outline:2px solid #fff}
+.card.on::after{z-index:1}
+.sws{display:grid;grid-template-columns:repeat(8,28px);justify-content:space-between;gap:8px 0}
+.swb{width:28px;height:28px;border-radius:50%;border:3px solid #fff;outline:1px solid var(--rand);outline-offset:-1px;padding:0}
+.swb.on{outline:2.5px solid var(--donker);outline-offset:0}
+.swb:focus-visible{outline:2.5px solid var(--blauw);outline-offset:2px}
+.themes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.theme{position:relative;border:1px solid var(--lijn2);border-radius:var(--r2);padding:0;overflow:hidden;background:#fff;text-align:left}
+.theme .thp{height:92px;display:flex;flex-direction:column}
+.theme .thp i{display:block;width:44%;height:6px;border-radius:3px;margin:11px 0 8px 11px;flex:none}
+.theme .thp svg{display:block;width:100%;flex:1;min-height:0}
+.theme span{display:block;font-size:13px;font-weight:600;padding:8px 12px 9px}
+.theme.wide{grid-column:1/-1}.theme.wide .thp i{width:21%}.theme.wide .thp svg{width:50%}.theme small{display:block;font-size:12.5px;font-weight:400;color:var(--mute)}
+/* ruitjes: laat zien wat doorzichtig is, donkere ruitjes bij witte letters */
+.ruit,.stage[data-theme=transp] #frame{background:conic-gradient(#fff 25%,#E8ECF3 0 50%,#fff 0 75%,#E8ECF3 0) 0 0/20px 20px}
+.ruit.d,.stage[data-theme=transp][data-letters=wit] #frame{background:conic-gradient(#39425A 25%,#2B3347 0 50%,#39425A 0 75%,#2B3347 0) 0 0/20px 20px}
+.ruit{background-size:14px 14px!important}
+.seg .kk{width:12px;height:12px;border-radius:3px;outline:1px solid rgba(19,23,32,.25);outline-offset:-1px;flex:none}
+.ramps{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rampb{border:1px solid var(--lijn2);border-radius:var(--r1);background:#fff;padding:8px 9px 7px;text-align:left;font-size:12.5px;font-weight:500}
+.rampb i{display:block;height:12px;border-radius:3px;margin-bottom:6px}
+.note{background:var(--vlak);border-radius:var(--r1);padding:11px 13px;font-size:13px;line-height:1.45;color:var(--mute);margin:12px 0;text-wrap:pretty}
+.note b{color:var(--donker);font-weight:600}
+.note.warn{background:#FFF7E7;color:#5F4200}.note.warn b{color:#5F4200}
+.empty{border:1px dashed var(--rand);border-radius:var(--r2);padding:22px 20px;text-align:center;color:var(--mute);font-size:13px;margin:4px 0 14px;text-wrap:pretty}
+.empty .ui{width:26px;height:26px;margin:0 auto 9px;color:var(--blauw);stroke-width:1.6}.empty b{display:block;color:var(--donker);font-size:14px;font-weight:600;margin-bottom:2px}
+/* tabs: navigatie binnen een stap, bewust anders dan de keuzeknoppen */
+.tabs{display:flex;gap:20px;margin:0 calc(var(--pad)*-1) 20px;padding:0 var(--pad);border-bottom:1px solid var(--lijn);overflow-x:auto;scrollbar-width:none}
+.tabs button{position:relative;border:0;background:none;padding:8px 0 11px;font-size:14px;font-weight:600;color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.tabs button.on{color:var(--donker)}.tabs button.on::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--blauw)}
+.tabs button:focus-visible{outline-offset:-2px;border-radius:4px}
+.tabs em{font-style:normal;font-size:12px;line-height:18px;min-width:18px;padding:0 5px;text-align:center;border-radius:9px;background:var(--licht);color:var(--donker);font-variant-numeric:tabular-nums}
+
+/* cijfers */
+.dst{font-size:13px;color:var(--mute);margin:0 0 14px}.dst b{color:var(--donker);font-weight:600}
+.dst i{display:block;height:4px;border-radius:2px;background:var(--licht);margin-top:7px;overflow:hidden}.dst i::after{content:'';display:block;height:100%;width:var(--p);background:var(--blauw);border-radius:2px}
+.drop{display:grid;grid-template-columns:40px 1fr;gap:2px 14px;align-items:center;width:100%;border:1.5px dashed var(--rand);border-radius:var(--r2);padding:15px 16px;background:var(--vlak);text-align:left;margin:0 0 10px}
+.drop .di{grid-row:1/3;width:40px;height:40px;border-radius:50%;background:var(--blauw);color:#fff;display:grid;place-items:center}
+.drop b{font-weight:600;font-size:14px;align-self:end}.drop>span:last-child{font-size:12.5px;color:var(--mute);line-height:1.4;align-self:start}
+.drop:hover,.drop.over{border-color:var(--blauw)}.drop.over{background:var(--licht)}
+.dtable{border:1px solid var(--lijn2);border-radius:var(--r1);overflow:auto;max-height:360px;scrollbar-width:thin;overscroll-behavior:contain}
+.dtable div{display:grid;grid-template-columns:1fr 116px;align-items:center;border-bottom:1px solid var(--lijn)}
+.dtable div:last-child{border-bottom:0}
+.dtable label,.dtable .dth span{padding:0 12px;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dtable .dth{position:sticky;top:0;z-index:1;background:var(--vlak);border-bottom-color:var(--lijn2);height:32px}.dtable .dth span{font-size:12.5px;font-weight:600;color:var(--mute)}.dtable .dth span+span{text-align:right}
+.dtable input[type=text]{border:0;border-left:1px solid var(--lijn);border-radius:0;min-height:36px;padding:7px 12px;text-align:right;font-variant-numeric:tabular-nums}
+.dtable input[type=text]:focus{background-color:var(--kies);box-shadow:inset 0 0 0 2px var(--blauw)}
+.dtable div:focus-within label{font-weight:600}
+.dtable div.flash{background:#FFF1D3}
+
+/* tekengereedschap */
+.toolgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.toolb{border:1px solid var(--lijn2);border-radius:var(--r2);background:#fff;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12.5px;font-weight:500;line-height:1.25;text-align:center}
+.toolb .ui{width:22px;height:22px;color:var(--blauw)}
+.toolb.on{background:var(--blauw);border-color:var(--blauw);color:#fff}.toolb.on .ui{color:#fff}
+
+/* lijst met locaties en vormen */
+.mks{border:1px solid var(--lijn2);border-radius:var(--r2);overflow:hidden;margin-bottom:14px}
+.mk+.mk{border-top:1px solid var(--lijn)}
+.mk.off .mg,.mk.off .nm{opacity:.5}
+.mk-row{display:flex;align-items:center;gap:11px;width:100%;min-height:50px;padding:7px 10px 7px 12px;border:0;background:none;text-align:left;font-weight:500}
+.mk-row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-row small{color:var(--mute);font-size:12.5px;font-weight:400}
+.mk-row>.ui{color:var(--mute);width:16px;height:16px}
+.mk.sel{background:var(--kies)}
+.mk.sel+.mk{border-top-color:var(--lijn2)}
+.mk-head{display:flex;gap:10px;align-items:center;padding:9px 8px 4px 12px}
+.mk-head .nm{flex:1;min-width:0;font-weight:600}.mk-head input[type=text]{font-weight:600}
+.mk-head .icon .ui{transform:rotate(180deg);width:16px;height:16px}
+.mk-body{padding:8px 12px 10px}
+.mk-body .note:not(.warn){background:none;padding:0;margin:0 0 14px}
+.mg{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;outline:1px solid rgba(19,23,32,.16);outline-offset:-1px;font-size:12.5px;font-weight:700}
+.mg svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.mg img{width:19px;height:19px;display:block}
+.mg i{width:9px;height:9px;border-radius:50%;background:currentColor}.mg i.pulse{outline:2px solid currentColor;outline-offset:2.5px;width:7px;height:7px}
+.mk details{margin-top:14px}
+.mk details summary{font-size:13px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;list-style:none}.mk details summary::-webkit-details-marker{display:none}
+.mk details summary .ui{width:16px;height:16px;transition:transform 160ms var(--out)}.mk details[open] summary .ui{transform:rotate(180deg)}
+.ops{display:flex;align-items:center;gap:2px;margin:12px -4px 0;padding-top:8px;border-top:1px solid var(--lijn2)}
+.ops .link{margin:0 6px 0 auto}
+.ops .del:hover{color:#B32020}
+.results{border:1px solid var(--lijn2);border-radius:var(--r1);margin:-6px 0 14px;overflow:hidden}
+.results button{display:flex;justify-content:space-between;gap:12px;align-items:baseline;width:100%;min-height:38px;border:0;border-bottom:1px solid var(--lijn);background:#fff;padding:8px 12px;text-align:left;font-weight:500}
+.results button:last-child{border-bottom:0}.results button:hover,.results button:focus-visible{background:var(--kies)}.results button:focus-visible{outline-offset:-2px}
+.results small{color:var(--mute);font-size:12.5px;font-weight:400;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.chip{background:var(--blauw);color:#fff;border-radius:6px;padding:4px 5px 4px 11px;font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.chip button{border:0;background:none;color:#fff;border-radius:4px;width:24px;height:24px;padding:0;display:grid;place-items:center}.chip button .ui{width:14px;height:14px;stroke-width:2.4}.chip button:hover{background:rgba(255,255,255,.22)}.chip button:focus-visible{outline-color:#fff;outline-offset:-2px}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;max-height:230px;overflow:auto;border:1px solid var(--lijn2);border-radius:var(--r1);padding:8px 12px}
+.checks label{display:flex;gap:8px;align-items:center;font-size:13px;min-height:28px;cursor:pointer}.checks input,.chk input{width:16px;height:16px;margin:0;flex:none}
+/* symbolenset */
+.icsel{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.iccur{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;outline:1px solid rgba(19,23,32,.16);outline-offset:-1px}
+.iccur svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.iccur img{width:23px;height:23px;display:block}
+.iccur.big{width:56px;height:56px}.iccur.big img{width:38px;height:38px}
+.icbox{border:1px solid var(--lijn2);border-radius:var(--r2);background:#fff;padding:0 10px 10px;margin-bottom:14px;max-height:360px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.icbox>.srch{position:sticky;top:0;z-index:1;background:#fff;padding:10px 0 8px}.icbox>.srch .ui{top:20px}
+.icg{font-size:12.5px;font-weight:600;color:var(--mute);margin:12px 0 6px}
+.icons{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.icb{aspect-ratio:1;border-radius:var(--r1);border:1px solid var(--lijn);background:#fff;padding:5px;display:grid;place-items:center;color:var(--donker)}
+.icb svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.icb img{width:100%;height:100%;display:block}
+.icb.on{border-color:var(--blauw);background:var(--kies);color:var(--blauw-d);box-shadow:inset 0 0 0 1px var(--blauw)}
+.symcols{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.styleprev{border:1px solid var(--lijn2);border-radius:var(--r2);overflow:hidden;margin-bottom:12px}.styleprev svg{display:block;width:100%;height:auto}
+.symtry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0}
+.symown{display:flex;flex-direction:column;gap:8px}.symown>div{display:flex;align-items:center;gap:12px}
+
+/* animatie */
+.scrub{display:flex;align-items:center;gap:12px;margin:14px 0 4px}.scrub output{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;min-width:42px;text-align:right}
+.tl{display:flex;height:28px;border-radius:var(--r1);overflow:hidden;margin:0 0 8px;background:var(--licht);gap:1px}
+.tl i{display:block;font-style:normal;font-size:12px;font-weight:600;color:#fff;line-height:28px;text-align:center;overflow:hidden;white-space:nowrap;min-width:0}
+.tlk{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mute);margin-bottom:16px}
+.tlk span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;background:var(--c)}
+.prog{height:8px;border-radius:999px;background:var(--licht);overflow:hidden;margin:18px 0 14px}.prog i{display:block;height:100%;width:0;background:var(--blauw);border-radius:999px}
+
+/* publiceren */
+.qas{border:1px solid var(--lijn2);border-radius:var(--r2);margin-bottom:22px;overflow:hidden}
+.qa{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;min-height:42px;padding:6px 12px}
+.qa+.qa{border-top:1px solid var(--lijn)}
+.qa .st{width:22px;height:22px;border-radius:50%;display:grid;place-items:center}.qa .st .ui{width:13px;height:13px;stroke-width:3}
+.qa .ok{background:#E6ECC6;color:#4B5717}.qa .warn{background:#FFE4B0;color:#6B4600}.qa .bad{background:#FFD5D5;color:#A01818}
+.qa span b{font-weight:500}.qa small{color:var(--mute);font-size:13px;margin-left:8px}
+.dl{display:grid;gap:8px}
+.dlb{display:grid;grid-template-columns:36px 1fr 18px;gap:12px;align-items:center;width:100%;min-height:58px;border:1px solid var(--lijn2);border-radius:var(--r2);background:#fff;padding:9px 16px 9px 12px;text-align:left}
+.dlb .rt{justify-self:center;border:2px solid var(--blauw);border-radius:3px;background:var(--kies);display:block}
+.dlb .lead-ic{justify-self:center;color:var(--blauw)}.dlb .lead-ic .ui{width:22px;height:22px}
+.dlb b{display:block;font-weight:600;font-size:14px}
+.dlb span span{display:block;font-size:12.5px;line-height:1.35;color:var(--mute);font-variant-numeric:tabular-nums}
+.dlb>.ui{color:var(--mute)}
+.dlb[disabled]{opacity:.55;cursor:progress}
+.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;min-height:92px;background:var(--vlak);white-space:pre;overflow:auto}
+
+/* podium */
+.stage{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--licht)}
+.stage[data-theme=licht]{background:#F6F9FE}
+.stage-bar{display:flex;align-items:center;gap:20px;min-height:58px;padding:0 24px}
+.stage-bar .grp{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute);font-weight:500}
+.stage-bar .seg{background:#fff;flex:none}.stage-bar .seg button{padding:0 12px}.stage-bar .seg button.on{background:var(--blauw);border-color:var(--blauw);color:#fff}
+.stage-bar .rt{border:1.75px solid currentColor;border-radius:2px;display:block;flex:none}
+#hint{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#hint.tool{position:absolute;z-index:6;top:62px;left:16px;right:16px;width:fit-content;margin:0 auto;background:var(--geel);color:var(--donker);font-weight:600;border-radius:999px;padding:9px 18px;font-size:13.5px;white-space:normal;display:flex;align-items:center;gap:14px}
+#hint button{border:0;border-radius:999px;background:var(--donker);color:#fff;font-weight:600;font-size:13px;min-height:28px;padding:0 14px;margin-right:-8px;flex:none}
+#btnFit{font-variant-numeric:tabular-nums;flex:none;margin-right:-12px}
+.stage-bar:has(#btnPlay:not([hidden])) #hint:not(.tool){display:none}.stage-bar:has(#btnPlay:not([hidden])) #btnFit,.stage-bar:has(#hint.tool) #btnFit{margin-left:auto}
+.stage-body{flex:1;min-height:0;overflow:auto;padding:0 24px 24px;display:flex;justify-content:center;align-items:flex-start}
+#frame{width:100%;border-radius:14px;overflow:hidden;border:1px solid var(--lijn2);background:#fff;flex:none;transform-origin:50% 0}
+#frame.phone{border:9px solid var(--donker);border-radius:34px}
+#frame.tool .rk-w svg{cursor:crosshair}
+#frame.tool .rk-hm,#frame.tool [data-hr]{display:none}
+.stn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(430px,88%);background:#fff;border:1px solid var(--lijn2);border-radius:var(--r3);padding:22px 24px;text-align:left;color:var(--donker);z-index:5}
+.stn b{display:block;font-size:16px;margin-bottom:6px}.stn p{color:var(--mute);margin-bottom:16px}
+
+/* vensters */
+#modal{position:fixed;inset:0;background:rgba(19,23,32,.6);display:none;align-items:center;justify-content:center;padding:24px;z-index:20}
+#modal.on{display:flex;transition:opacity 180ms ease}
+.dialog{background:#fff;border-radius:var(--r3);max-width:920px;width:100%;max-height:100%;overflow:auto;padding:0 28px 28px;overscroll-behavior:contain;scrollbar-width:thin}
+.dialog:focus{outline:0}
+#modal.on .dialog{transition:transform 240ms var(--out),opacity 180ms ease}
+@starting-style{#modal.on{opacity:0}#modal.on .dialog{opacity:0;transform:scale(.97)}}
+.dialog-head{position:sticky;top:0;z-index:3;background:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin:0 -28px 18px;padding:24px 22px 14px 28px;border-bottom:1px solid var(--lijn)}
+.dialog-head .lead{margin:0;max-width:66ch}
+.dialog-foot{position:sticky;bottom:-28px;z-index:3;background:#fff;display:flex;flex-direction:row-reverse;gap:10px;align-items:center;margin:18px -28px -28px;padding:14px 28px;border-top:1px solid var(--lijn)}
+.dialog-foot .chk{margin:0 auto 0 0}
+.dialog h3.first{margin-top:0}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.gallery.g4{grid-template-columns:repeat(4,1fr)}
+.tile{border:1px solid var(--lijn2);border-radius:var(--r2);background:#fff;padding:0;overflow:hidden;text-align:left;display:flex;flex-direction:column}
+.tile .thumb{position:relative;aspect-ratio:3/2;overflow:hidden;border-bottom:1px solid var(--lijn)}
+.g4 .thumb{background:var(--vlak)}
+.tile .thumb svg{width:100%;height:100%;display:block}
+.tile .open{border:0;background:none;padding:0;text-align:left;display:block}.tile .open:focus-visible{outline-offset:-2px}
+.tile .meta{padding:11px 14px 13px;display:flex;justify-content:space-between;gap:8px;align-items:center;flex:1}
+.tile .meta>div{min-width:0;align-self:flex-start}
+.tile b{font-size:14px;font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis}.tile small{color:var(--mute);font-size:12.5px;line-height:1.35;display:block}
+.impf{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:6px}
+.imptbl{overflow:auto;max-height:270px;border:1px solid var(--lijn2);border-radius:var(--r1);margin:8px 0 12px;scrollbar-width:thin}
+.imptbl table{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
+.imptbl th,.imptbl td{padding:7px 12px;border-bottom:1px solid var(--lijn);text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.imptbl tbody tr:last-child td{border-bottom:0}
+.imptbl thead th{position:sticky;top:0;background:var(--vlak);font-weight:600}
+.imptbl th i{display:inline-block;font-style:normal;font-size:12px;font-weight:600;margin-left:7px;padding:0 8px;border-radius:999px;background:var(--blauw);color:#fff}
+.imptbl td.cn,.imptbl thead th.cn{background:#E7EEF9}.imptbl td.cv,.imptbl thead th.cv{background:#FFF7E7}.imptbl td.ct,.imptbl thead th.ct{background:#F5F7EC}
+.imptbl [data-col]{cursor:pointer}.imptbl td.cn,.imptbl th.cn{cursor:default}
+.imptbl td.s{color:var(--blauw);font-weight:700;width:18px;padding-right:0}
+.implinks{margin:14px 0}.implinks>div{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center;margin-top:6px}.implinks>div>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chk{display:flex;gap:9px;align-items:center;font-size:13.5px;margin-top:6px;cursor:pointer}
+
+/* meldingen en knopinfo */
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,calc(100% + 26px));background:var(--donker);color:#fff;border-radius:999px;padding:0 20px;min-height:44px;display:flex;align-items:center;gap:14px;font-weight:500;opacity:0;visibility:hidden;transition:transform 220ms var(--out),opacity 160ms ease,visibility 0s 220ms;z-index:30;max-width:min(680px,calc(100vw - 32px))}
+#toast.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition:transform 360ms var(--out),opacity 200ms ease,visibility 0s}
+@media (min-width:901px){body:not(:has(#modal.on)) #toast{left:calc(50vw + (92px + var(--paneel))/2);max-width:min(600px,calc(100vw - 124px - var(--paneel)))}}
+#toast span{padding:10px 0;text-wrap:pretty}
+#toast.err{border-radius:16px}#toast.err::before{content:'';width:9px;height:9px;border-radius:50%;background:var(--rood);flex:none}
+#toast button{border:0;background:none;color:#fff;font-weight:600;border-radius:999px;min-height:30px;padding:0 12px;margin-right:-12px;flex:none}
+#toast button.act{color:var(--geel)}#toast button:hover{background:rgba(255,255,255,.12)}#toast button:focus-visible{outline-color:#fff}
+#toast .ui{width:16px;height:16px}
+#tip{position:fixed;left:0;top:0;z-index:40;background:var(--donker);color:#fff;border-radius:6px;padding:5px 10px;font-size:12.5px;font-weight:500;line-height:1.35;white-space:nowrap;pointer-events:none;opacity:0;scale:.97;transition:opacity 125ms var(--out),scale 125ms var(--out)}
+#tip.on{opacity:1;scale:1}#tip.now{transition-duration:0ms}
+#boot{padding:60px 0;text-align:center;color:var(--mute)}
+
+@media (max-width:1430px){#hint:not(.tool){display:none}#btnFit{margin-left:auto}}
+@media (max-width:1320px){:root{--pad:20px;--paneel:364px}#savestate{display:none}}
+@media (max-width:1180px){.top .app{display:none}:root{--paneel:348px}.stage-bar .grp>span{display:none}.stage-bar{gap:10px;padding:0 16px}.stage-body{padding:0 16px 16px}}
+@media (max-width:900px){
+  html,body{height:auto}
+  body{display:flex;flex-direction:column;overflow:auto}
+  .rail{position:sticky;top:0;z-index:10;flex-direction:row;padding:10px 0 8px;overflow:visible}
+  .rail img{display:none}
+  .steps{flex-direction:row}
+  .steps button{flex:1;min-width:0;padding:0;gap:3px}
+  .steps button::before{left:50%;right:-50%;top:15px;bottom:auto;width:auto;height:2px;margin:0}
+  .steps b{padding:0 2px}
+  .steps .on i::before{transform:rotate(135deg)}
+  .top{flex-wrap:wrap;padding:10px 14px;gap:8px}
+  #mapname{flex:1 1 100%;max-width:none;height:40px}
+  .top-actions{margin:0;width:100%;gap:2px;flex-wrap:wrap}.top-actions hr{display:none}#btnSave{margin-left:auto}
+  main{display:flex;flex-direction:column}
+  .stage{order:-1}
+  .stage-bar{flex-wrap:wrap;padding:10px 14px}
+  .stage-body{padding:0 14px 16px;max-height:62vh}
+  .panel{border-right:0}
+  #pane{overflow:visible}
+  .panel-foot{position:sticky;bottom:0;background:#fff;z-index:5}
+  .btn,.btn.sm{min-height:40px}.seg button{min-height:36px}.icon,.icon.sq{width:40px;height:40px}
+  #btnFit{display:none}
+  #hint.tool{position:static;border-radius:var(--r2);width:100%}
+  .symcols,.implinks>div{grid-template-columns:1fr}.gallery.g4{grid-template-columns:repeat(2,1fr)}
+  #modal{padding:10px}.dialog{padding:0 18px 18px}.dialog-head{margin:0 -18px 16px;padding:18px 12px 12px 18px}.dialog-foot{margin:18px -18px -18px;padding:12px 18px;bottom:-18px;flex-wrap:wrap}
+}
+@media (max-width:480px){.steps b{padding:0}.top-actions .tx{display:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  #toast,#toast.on{transform:translate(-50%,0);transition:opacity 160ms ease!important}
+}
+</style>
+</head>
+<body>
+<nav class="rail" aria-label="Stappen">
+  <img id="logo" alt="RTV Oost">
+  <div class="steps" id="steps"></div>
+</nav>
+<header class="top">
+  <span class="app">Kaartenmaker</span>
+  <input id="mapname" type="text" aria-label="Naam van de kaart" placeholder="Naam van je kaart" autocomplete="off">
+  <span id="fontw" class="pillw" hidden data-tip="Installeer Roobert op deze computer en ververs de pagina. Tot die tijd gebruikt de kaart Arial.">Lettertype Roobert ontbreekt</span>
+  <span id="savestate" role="status"></span>
+  <div class="top-actions">
+    <button class="btn q" id="btnUndo" type="button"></button>
+    <button class="icon" id="btnRedo" type="button" aria-label="Opnieuw"></button>
+    <hr>
+    <button class="btn q" id="btnNew" type="button"></button>
+    <button class="btn q" id="btnOpen" type="button"></button>
+    <button class="btn dark" id="btnSave" type="button">Opslaan</button>
+  </div>
+</header>
+<main>
+  <aside class="panel" aria-label="Instellingen">
+    <div id="pane"><div id="boot">Kaartgegevens laden…</div></div>
+    <div class="panel-foot"><button class="btn q" id="btnPrev" type="button">Vorige</button><button class="btn blue" id="btnNext" type="button">Volgende</button></div>
+  </aside>
+  <section class="stage" aria-label="Voorbeeld van de kaart">
+    <div class="stage-bar">
+      <div class="grp"><span>Interactief</span><div class="seg" id="fmtA"></div></div>
+      <div class="grp"><span>Beeld</span><div class="seg" id="fmtB"></div></div>
+      <button class="btn sm" id="btnPlay" type="button" hidden></button>
+      <div id="hint" role="status"></div>
+      <button class="btn sm q" id="btnFit" type="button" hidden></button>
+    </div>
+    <div class="stage-body" id="stageBody"><div id="frame"><div id="mapHost"></div></div></div>
+  </section>
+</main>
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="dialog" id="dialog" tabindex="-1"></div></div>
+<div id="toast" role="status"></div>
+<div id="tip" role="tooltip"></div>
+<input type="file" id="fileProject" accept=".json,application/json" hidden>
+<input type="file" id="fileSym" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
+<input type="file" id="fileGeo" accept=".gpx,.kml,.geojson,.json,application/json,application/gpx+xml,application/vnd.google-earth.kml+xml" hidden>
+<input type="file" id="fileImg" accept="image/*" hidden>
+<input type="file" id="fileCsv" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
+
+<script src="rt.js"></script>
+<script src="street.js"></script>
+<script>
+(function(){
+'use strict';
+const RK = window.RTVKaart, esc = RK.esc, $ = s => document.querySelector(s);
+const STEPS = ['Kaart','Tekst','Data','Stijl','Animatie','Publiceren'], TEKST = 1, DATA = 2, STIJL = 3, ANIM = 4, LAST = 5;
+const FORMATS = {
+  desktop:{label:'Desktop', w:860, inter:1}, mobile:{label:'Mobiel', w:390, inter:1},
+  f169:{label:'16:9', lw:960, lh:540, px:2, name:'Web 16:9', dim:'1920 × 1080', file:'16x9'},
+  f45:{label:'4:5', lw:480, lh:600, px:2.25, name:'App en feed 4:5', dim:'1080 × 1350', file:'4x5'},
+  f11:{label:'1:1', lw:540, lh:540, px:2, name:'Vierkant 1:1', dim:'1080 × 1080', file:'1x1'},
+  f916:{label:'9:16', lw:450, lh:800, px:2.4, name:'Story 9:16', dim:'1080 × 1920', file:'9x16'}
+};
+const TWENTE = ['Almelo','Borne','Dinkelland','Enschede','Haaksbergen','Hellendoorn','Hengelo (O.)','Hof van Twente','Losser','Oldenzaal','Rijssen-Holten','Tubbergen','Twenterand','Wierden'];
+const REGIONS = [['ov','Overijssel, per gemeente'],['twente','Twente, per gemeente'],['west','West-Overijssel, per gemeente'],['wijk','Wijken van één gemeente'],['custom','Eigen selectie van gemeenten'],['ovnl','Overijssel in Nederland, provincie uitgelicht'],['ovgemnl','Overijssel in Nederland, per gemeente'],['nlgem','Nederland, per gemeente'],['nlprov','Nederland, per provincie']];
+const COLORS = [['blauw','Oost Blauw'],['paars','Oost Paars'],['rood','Oost Rood'],['oranje','Oost Oranje'],['geel','Oost Geel'],['groen','Oost Groen'],['donker','Donkerblauw'],['wit','Wit'],['blauw10','Oost Blauw 10%'],['paars10','Oost Paars 10%'],['rood10','Oost Rood 10%'],['oranje10','Oost Oranje 10%'],['geel10','Oost Geel 10%'],['groen10','Oost Groen 10%']];
+const ALIAS = {friesland:'fryslan', denhaag:'sgravenhage', denbosch:'shertogenbosch', hengelo:'hengeloo'};
+const LS_DRAFT='rtvoost-kaart-concept', LS_MAPS='rtvoost-kaarten', LS_SYM='rtvoost-symbolen';
+const RKS = RK.street, BUNDLE = window.__BUNDLE, routeTok = {};
+const HINTS = {marker:'Klik op de kaart om de locatie te plaatsen', hl:'Klik gebieden aan om ze uit te lichten', line:'Klik de punten van je lijn aan. Klik het laatste punt nog een keer om af te ronden.', area:'Klik de hoekpunten van het gebied aan. Klik het eerste of laatste punt nog een keer om af te ronden.', route:'Klik het begin, eventuele tussenpunten en het einde aan. Klik het laatste punt nog een keer om af te ronden.', circle:'Klik het middelpunt van de cirkel aan', text:'Klik waar de tekst moet komen', image:'Klik waar de afbeelding moet komen'};
+let vidOut='seq', vidKey='groen'; /* bij een transparante kaart: losse PNG's of een MP4 met keykleur */
+const KEYS={groen:['#00FF00','Groen'],magenta:['#FF00FF','Magenta']};
+let pubTab='beeld', fitOn=true, seen='', opener=null;
+let vidQ=1080, vidCancel=false, play=null, pickOpen=null, pickQ='', handleClick=null, symTarget=null, pendingSym=null;
+let STSRC='', stState=null, selShape=null, drawId=null, lastClick=0, instKind=null, pendingImg=null, geoT=0;
+let GEO, ASSETS, RTSRC='', LOGO, S, step=0, fmtKey='desktop', inst=null, tool=null, hist=[], hpos=-1, downloads=null, dataTab='cijfers', selMarker=null, histT=0, ovSet, twSet;
+
+/* ---------- hulpjes ---------- */
+const get = k => k.split('.').reduce((o,p)=>o==null?o:o[p], S);
+function set(k,v){ const ps=k.split('.'); let o=S; for(let i=0;i<ps.length-1;i++){ if(o[ps[i]]==null) o[ps[i]]={}; o=o[ps[i]]; } o[ps[ps.length-1]]=v; }
+const uid = () => Math.random().toString(36).slice(2,9);
+const norm = s => { let n=String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^gemeente\s+/,'').replace(/\(.*?\)/g,m=>m==='(o.)'?'o':'').replace(/[^a-z0-9]/g,''); return ALIAS[n]||n; };
+const slug = s => (String(s||'kaart').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'kaart');
+function ls(key,val){ try{ if(val===undefined) return JSON.parse(localStorage.getItem(key)||'null'); localStorage.setItem(key,JSON.stringify(val)); return true; }catch(e){ return null; } }
+/* lijniconen van de interface, raster van 24 */
+const UI = {
+  undo:'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11', redo:'M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13', plus:'M12 5v14M5 12h14',
+  folder:'M3 7a2 2 0 0 1 2-2h4l2.2 2.5H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', x:'M6 6l12 12M18 6L6 18', check:'M5 12.5l4.5 4.5L19 7.5', alert:'M12 6v7.5M12 17.6v.1',
+  up:'M12 19V5M6 11l6-6 6 6', down:'M12 5v14M18 13l-6 6-6-6', copy:'M11 9h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6 15a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2',
+  eye:'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', eyeoff:'M4 4l16 16M9.9 5.7A9 9 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.2 7.7A16.5 16.5 0 0 0 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.4-1.2M9.9 10a3 3 0 0 0 4.2 4.2',
+  trash:'M4 7h16M9 7V4.5h6V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-12M10 11v5.5M14 11v5.5', search:'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.4-4.4',
+  pin:'M12 21c-4-4.6-6.5-8-6.5-11a6.5 6.5 0 0 1 13 0c0 3-2.5 6.4-6.5 11zM12 7.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z', line:'M5 19L19 5M10 5h9v9', area:'M4.5 8.5L13 4l7 7-3.5 8.5-10-1.5z', circle:'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', text:'M5 7.5V5h14v2.5M12 5v14M9 19h6',
+  image:'M5 4h14a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 5 4zM8.5 8a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM20.5 15L16 10.5 6 20',
+  route:'M6 16.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM18 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8.5 19h7a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7h7',
+  upload:'M12 15V4M7.5 8.5L12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15', download:'M12 4v11M7.5 10.5L12 15l4.5-4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15',
+  paste:'M9 5H6.5A1.5 1.5 0 0 0 5 6.5v13A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-13A1.5 1.5 0 0 0 17.5 5H15M9 3.5h6v3H9z', file:'M13.5 3h-7A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 3v5.5H19',
+  desktop:'M4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 15.5v-9A1.5 1.5 0 0 1 4.5 5zM9 20.5h6M12 17v3.5', mobile:'M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3zM11 18h2',
+  play:'M8 5.5v13l10.5-6.5z', stop:'M7 7h10v10H7z', fit:'M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15', chev:'M6 9.5l6 6 6-6',
+  list:'M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1', target:'M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6', code:'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14', vector:'M4 4h4v4H4zM16 16h4v4h-4zM8 6h7M9 6c6 0 9 4 9 10'
+};
+const ui = k => '<svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><path d="'+UI[k]+'"/></svg>';
+const MOD = /Mac|iP(hone|ad)/.test(navigator.platform||'')?'⌘':'Ctrl+';
+/* melding onderin. Gaat er iets mis, dan blijft de melding langer staan en is hij te sluiten. act = [knoptekst, functie] */
+function toast(msg, act){
+  const t=$('#toast'), err=!act&&/lukte? .*niet|kan niet|kan geen|kon niet|konden niet|niet (genoeg|geladen|gelezen|herkend|ondersteund)|geen (symbool|routes|project)|te groot|oude Excel|\.ods|bevat geen|staan geen|minstens|Plak eerst|Sleep hier|kan alleen|bij een kleurenkaart/i.test(msg);
+  t.className=err?'err':''; t.innerHTML='<span>'+esc(msg)+'</span>'+(act?'<button type="button" class="act">'+esc(act[0])+'</button>':err?'<button type="button" aria-label="Melding sluiten">'+ui('x')+'</button>':'');
+  const off=()=>t.classList.remove('on'), b=t.querySelector('button'); if(b) b.onclick=()=>{ off(); if(act) act[1](); };
+  t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(off, err?9000:act?7000:3600); }
+const UNDO=['Ongedaan maken',()=>travel(-1)];
+/* knopinfo: eerste keer met korte vertraging, daarna direct */
+const tips={ t:0, last:0, cur:null,
+  show(el,now){ const t=$('#tip'); if(!el.isConnected) return; t.textContent=el.dataset.tip; const r=el.getBoundingClientRect(), w=t.offsetWidth, h=t.offsetHeight; let y=r.bottom+8; const up=y+h>innerHeight-8; if(up) y=r.top-h-8; t.style.transform='translate('+Math.round(Math.max(8,Math.min(innerWidth-w-8,r.left+r.width/2-w/2)))+'px,'+Math.round(y)+'px)'; t.style.transformOrigin=up?'50% 100%':'50% 0'; t.className=now?'on now':'on'; },
+  hide(){ clearTimeout(tips.t); const t=$('#tip'); if(t.classList.contains('on')) tips.last=Date.now(); tips.cur=null; t.className=''; },
+  bind(){ document.addEventListener('pointerover',e=>{ if(e.pointerType==='touch') return; const el=e.target.closest?e.target.closest('[data-tip]'):null; if(el===tips.cur) return; tips.hide(); if(!el) return; tips.cur=el; const now=Date.now()-tips.last<350; tips.t=setTimeout(()=>tips.show(el,now), now?0:420); });
+    document.addEventListener('focusin',e=>{ const el=e.target.closest('[data-tip]'); if(el&&el.matches(':focus-visible')){ tips.hide(); tips.cur=el; tips.show(el,true); } });
+    document.addEventListener('focusout',tips.hide); document.addEventListener('pointerdown',tips.hide,true); document.addEventListener('scroll',tips.hide,true); } };
+const json = o => JSON.stringify(o,(k,v)=>k[0]==='_'?undefined:v).replace(/</g,'\\u003c');
+/* zonder ingebouwd lettertype gebruikt de kaart het Roobert dat op de computer staat */
+function hasFont(n){ const x=document.createElement('canvas').getContext('2d'), m=f=>{ x.font='600 40px '+f; return x.measureText('Kaartenmaker Overijssel 0123').width; }; return m('"'+n+'",monospace')!==m('monospace')||m('"'+n+'",serif')!==m('serif'); }
+function fontsCss(){ return !ASSETS.fonts?'':[400,500,600,700].map(w=>"@font-face{font-family:Roobert;font-weight:"+w+";src:url(data:font/woff2;base64,"+ASSETS.fonts[w]+") format('woff2')}").join(''); }
+
+/* ---------- sjablonen ---------- */
+function realRows(feats, key){ const r={}; feats.forEach(f=>{ const v=GEO.demo[key][f.c]; if(v!=null) r[f.c]={r:String(v)}; }); return r; }
+function demoRows(feats, lo, hi){ const r={}; feats.forEach(f=>{ let h=0; for(const ch of f.c) h=(h*31+ch.charCodeAt(0))%9973; h=Math.imul(h+17,2654435761)>>>8; r[f.c]={r:String((lo+(h%1000)/1000*(hi-lo)).toFixed(1)).replace('.',',')}; }); return r; }
+function base(){ return { v:2, id:uid(), name:'', type:'choro', scope:{region:'ov', gm:'GM0193', custom:[]}, theme:'wit', area:'', letters:'donker',
+  text:{title:'', titleColor:'zwart', sub:'', legend:'', source:'', credit:'Kaart: RTV Oost', note:'', alt:''},
+  data:{rows:{}, dec:0, pre:'', suf:''}, scale:{ramp:'blauw', mode:'steps', n:5, method:'nice', breaks:'', reverse:false, cat:{}},
+  symbol:{color:'blauw', max:30}, hl:{codes:[], color:'blauw'}, markers:[], shapes:[], icons:{}, street:RKS.defaults(), zoomMarkers:false, anim:{on:false, dur:8, cam:'none', build:true, loop:false, motion:'pop'},
+  show:{context:true, places:false, roads:false, rivers:false, inset:false, areaLabels:'auto', valueLabels:false, legend:true, logo:true, zoom:true, tooltip:true, pan:true, scale:false, north:false, fade:true} }; }
+const TEMPLATES = [
+  { name:'Kleurenkaart Overijssel', desc:'Cijfers per gemeente', make(){ const c=base(); c.text.title='Huizen het duurst in Tubbergen en Dalfsen'; c.text.sub='Gemiddelde WOZ-waarde van woningen per gemeente in Overijssel, 2023. Voorbeeldkaart: vervang titel en cijfers door je eigen verhaal.'; c.text.legend='Gemiddelde WOZ-waarde, × € 1.000'; c.text.source='CBS, Regionale kerncijfers 2023'; c.data.rows=realRows(feats('ov'),'woz'); c.scale.method='quant'; return c; } },
+  { name:'Locatiekaart', desc:'Waar gebeurde het?', make(){ const c=base(); c.type='locator'; c.show.places=true; c.show.areaLabels='none'; c.show.inset=true; c.show.rivers=true; c.text.title='Waar gebeurde het?'; c.text.sub='Sleep de marker naar de juiste plek of zoek een plaats bij stap 3.'; c.markers=[{id:uid(),name:'Voorbeeldlocatie',lon:6.1552,lat:52.2550,color:'oranje',style:'pulse',label:true,lp:'a',desc:'Vervang deze marker door je eigen locatie.',url:''}]; return c; } },
+  { name:'Symbolenkaart Twente', desc:'Cirkels naar grootte', make(){ const c=base(); c.type='symbol'; c.scope.region='twente'; c.theme='licht'; c.text.title='Enschede is veruit de grootste gemeente van Twente'; c.text.sub='Aantal inwoners per Twentse gemeente op 1 januari 2026. Voorbeeldkaart.'; c.text.source='CBS, bevolking 2026'; c.data.rows=realRows(feats('twente'),'inw'); c.symbol.color='blauw'; c.symbol.max=34; return c; } },
+  { name:'Nederland per provincie', desc:'Overijssel in landelijk beeld', make(){ const c=base(); c.scope.region='nlprov'; c.theme='blauw'; c.scale.ramp='oostgeel'; c.symbol.color='geel'; c.show.areaLabels='all'; c.text.title='Overijssel vergeleken met de rest van Nederland'; c.text.sub='Gemiddelde WOZ-waarde van woningen per provincie, 2023. Voorbeeldkaart.'; c.text.legend='Gemiddelde WOZ-waarde, × € 1.000'; c.text.source='CBS, Regionale kerncijfers 2023'; c.data.rows=realRows(GEO.prov,'woz'); c.show.valueLabels=true; c.hl={codes:[],color:'blauw'}; return c; } },
+  { name:'Wijkenkaart', desc:'Inzoomen op één gemeente', make(){ const c=base(); c.scope.region='wijk'; c.scope.gm='GM0153'; c.scale.ramp='warm'; c.text.title='Voorbeeld: verschillen tussen Enschedese wijken'; c.text.sub='Fictieve voorbeeldcijfers per wijk.'; c.text.source='voorbeelddata'; c.data.rows=demoRows(GEO.wijk.filter(w=>w.p==='GM0153'),5,60); c.show.areaLabels='auto'; return c; } },
+  { name:'Meerdere locaties', desc:'Genummerde punten', make(){ const c=base(); c.type='locator'; c.theme='donker'; c.show.places=false; c.show.areaLabels='none'; c.show.roads=true; c.text.title='Voorbeeld: drie locaties in één kaart'; c.text.sub='Nummers verwijzen naar de plekken in je artikel.'; c.markers=[['Zwolle',6.0944,52.5125],['Almelo',6.6625,52.3567],['Enschede',6.8937,52.2215]].map((m,i)=>({id:uid(),name:m[0],lon:m[1],lat:m[2],color:'geel',style:'num',label:true,lp:'a',desc:'',url:''})); return c; } },
+  { name:'Overijssel in Nederland', desc:'De provincie uitgelicht op de landkaart', make(){ const c=base(); c.type='locator'; c.scope.region='ovnl'; c.hl={codes:['PV23'],color:'blauw'}; c.show.areaLabels='none'; c.text.title='Overijssel in Nederland'; c.text.sub='De provincie uitgelicht. Zet er bij stap 3 een plaats of marker bij.'; return c; } },
+  { name:'Geanimeerde locaties', desc:'Symbolen verschijnen één voor één', make(){ const c=base(); c.type='locator'; c.show.areaLabels='none'; c.show.places=true; c.text.title='Voorbeeld: hier komen de windmolens'; c.text.sub='Fictieve locaties om de animatie te laten zien. Vervang ze door je eigen punten.'; c.anim={on:true,dur:8,cam:'nl',build:true,loop:false,motion:'pop'};
+    c.markers=[[6.28,52.62],[6.45,52.58],[6.62,52.52],[6.35,52.44],[6.52,52.4],[6.2,52.36],[6.7,52.33],[6.42,52.3]].map((p,i)=>({id:uid(),name:'Voorbeeld '+(i+1),lon:p[0],lat:p[1],color:'groen',style:'icon',icon:'windmolen',label:false,lp:'a',desc:'Fictieve locatie',url:''})); return c; } },
+  { name:'Straatkaart', desc:'Locatie op straatniveau', street:1, make(){ const c=base(); c.type='street'; c.street.view={lon:6.0935,lat:52.5122,zoom:14.6}; c.text.title='Waar is het precies?'; c.text.sub='Zoek een adres, zet een pictogram op de plek en kies welke kaartlagen je toont.'; c.markers=[{id:uid(),name:'Voorbeeldlocatie',lon:6.0935,lat:52.5122,color:'oranje',style:'icon',icon:'let',label:true,lp:'a',desc:'Vervang deze marker door je eigen locatie.',url:''}]; return c; } },
+  { name:'Routekaart', desc:'Route over de weg van A naar B', street:1, make(){ const c=base(); c.type='street'; c.street.view={lon:6.42,lat:52.4,zoom:9.4}; c.street.layers.buildings=false; c.text.title='De route van A naar B'; c.text.sub='Kies bij stap 3 voor Route over de weg en klik het begin- en eindpunt aan.'; return c; } }
+];
+const STREET_ART='<rect width="600" height="400" fill="#F5F7FB"/><path d="M0 250C120 230 180 300 300 290s200-90 300-70v180H0z" fill="#D9E3B6"/><path d="M-10 120C90 150 150 60 260 90s170 120 350 60" fill="none" stroke="#B5CFFF" stroke-width="26"/><g fill="none" stroke="#C9D1DF" stroke-width="13" stroke-linecap="round"><path d="M40 400L210 0M0 300l600-90M380 400L470 0M120 180l380 150"/></g><g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"><path d="M40 400L210 0M0 300l600-90M380 400L470 0M120 180l380 150"/></g><g fill="#DCE2EC"><rect x="230" y="120" width="46" height="30" rx="3"/><rect x="290" y="150" width="60" height="26" rx="3"/><rect x="150" y="300" width="50" height="34" rx="3"/><rect x="500" y="250" width="56" height="40" rx="3"/></g>';
+function bare(c){
+  const m=c.markers[0]; if(m) c.mdef={style:m.style, icon:m.icon, color:m.color, label:m.label, size:m.size};
+  c.markers=[]; c.shapes=[]; c.name=''; Object.assign(c.text,{title:'',sub:'',legend:'',source:'',note:'',alt:''});
+  c.data={rows:{},dec:0,pre:'',suf:''}; c.scale.method='nice'; c.scale.breaks=''; c.scale.cat={};
+  return c;
+}
+function blank(type){ const c=base(); c.type=type; if(type==='locator'){ c.show.places=true; c.show.areaLabels='none'; } return c; }
+function normalize(c){ const b=base(); for(const k of Object.keys(b)){ if(c[k]==null) c[k]=b[k]; else if(typeof b[k]==='object' && !Array.isArray(b[k])) for(const j of Object.keys(b[k])) if(c[k][j]==null) c[k][j]=b[k][j]; } if(!c.id) c.id=uid(); if(!c.street.layers||!c.street.view) c.street=RKS.defaults(); if((c.v||1)<2){ c.anim.loop=false; c.v=2; } return c; }
+
+/* ---------- geodata ---------- */
+function codesFor(region, sc){ if(region==='ov'||region==='ovgemnl') return ovSet; if(region==='twente') return twSet; if(region==='west') return new Set([...ovSet].filter(c=>!twSet.has(c))); if(region==='custom') return new Set(sc && sc.custom && sc.custom.length ? sc.custom : [...ovSet]); return null; }
+function feats(region, sc){ if(region==='nlprov'||region==='ovnl') return GEO.prov; if(region==='nlgem') return GEO.gem; if(region==='wijk') return GEO.wijk.filter(w=>w.p===((sc&&sc.gm)||'GM0193')); const set=codesFor(region,sc); return GEO.gem.filter(g=>set.has(g.c)); }
+function buildPack(cfg, prune){
+  const sc=cfg.scope, r=sc.region, focus=feats(r,sc), sh=cfg.show; let ctx=[];
+  if(r==='wijk') ctx=GEO.gem.filter(g=>g.c!==sc.gm); else if(r==='ovgemnl') ctx=GEO.prov.filter(p=>p.c!=='PV23'); else if(r!=='nlprov' && r!=='nlgem' && r!=='ovnl'){ const set=codesFor(r,sc); ctx=GEO.gem.filter(g=>!set.has(g.c)); }
+  const nl = r==='nlprov'||r==='nlgem'||r==='ovnl'||r==='ovgemnl', NLBB=[3.36,50.75,7.23,53.56];
+  let ctxLabels=[['Duitsland',7.36,52.74],['Duitsland',7.3,52.03],['België',4.75,51.02],['Noordzee',3.75,53.0]];
+  if(nl) ctxLabels=[['Duitsland',7.75,52.3],['België',4.75,51.02],['Noordzee',3.75,53.0]];
+  if(!nl) ctxLabels=ctxLabels.concat(GEO.prov.filter(p=>p.c!=='PV23').map(p=>[p.n,p.x[0],p.x[1]]));
+  let roads=sh.roads?GEO.roads:null, rivers=sh.rivers?GEO.rivers:null, places=sh.places?GEO.places:null;
+  const cam=cfg.anim&&cfg.anim.on?cfg.anim.cam:'none', camFrom=cam==='nl'?NLBB:cam==='ov'?GEO.ovbb:null;
+  if(prune){
+    const bb=[1e9,1e9,-1e9,-1e9]; focus.forEach(f=>{ RK.decode(f); bb[0]=Math.min(bb[0],f._b[0]); bb[1]=Math.min(bb[1],f._b[1]); bb[2]=Math.max(bb[2],f._b[2]); bb[3]=Math.max(bb[3],f._b[3]); });
+    if(r==='ovgemnl'){ bb[0]=NLBB[0]; bb[1]=NLBB[1]; bb[2]=NLBB[2]; bb[3]=NLBB[3]; }
+    if(camFrom){ bb[0]=Math.min(bb[0],camFrom[0]); bb[1]=Math.min(bb[1],camFrom[1]); bb[2]=Math.max(bb[2],camFrom[2]); bb[3]=Math.max(bb[3],camFrom[3]); prune=Math.min(prune,0.5); }
+    const gx=(bb[2]-bb[0])*prune, gy=(bb[3]-bb[1])*prune, B=[bb[0]-gx,bb[1]-gy,bb[2]+gx,bb[3]+gy], inB=(x,y)=>x>B[0]&&x<B[2]&&y>B[1]&&y<B[3];
+    if(r!=='ovgemnl') ctx=ctx.filter(f=>{ RK.decode(f); return f._b[2]>B[0]&&f._b[0]<B[2]&&f._b[3]>B[1]&&f._b[1]<B[3]; });
+    if(places) places=places.filter(p=>inB(p[1],p[2])).slice(0,260);
+    ctxLabels=ctxLabels.filter(l=>inB(l[1],l[2]));
+  }
+  const ctxOn=sh.context!==false;
+  return { camFrom, bbox:r==='ovgemnl'?NLBB:null, focus, ctx:ctxOn?ctx:[], sea:ctxOn?GEO.sea:null, bord:ctxOn?GEO.bord:null, nl:sh.inset?GEO.nl:null, roads, rivers, places, ctxLabels:ctxOn?ctxLabels:null };
+}
+
+/* ---------- toestand ---------- */
+function commit(opt){ opt=opt||{}; refresh(); ls(LS_DRAFT,S); $('#savestate').textContent='Concept automatisch bewaard';
+  clearTimeout(histT); if(opt.soft) histT=setTimeout(pushHist,600); else pushHist();
+  if(opt.pane) renderPane(); }
+function pushHist(){ const j=JSON.stringify(S); if(hist[hpos]===j) return; hist=hist.slice(0,hpos+1); hist.push(j); if(hist.length>80) hist.shift(); hpos=hist.length-1; updUndo(); }
+function updUndo(){ $('#btnUndo').disabled=hpos<=0; $('#btnRedo').disabled=hpos>=hist.length-1; }
+function travel(d){ if(play) play.stop(); clearTimeout(histT); if(d<0) pushHist(); const p=hpos+d; if(p<0||p>=hist.length) return; hpos=p; tool=null; drawId=null; S=JSON.parse(hist[p]); $('#mapname').value=S.name||''; ls(LS_DRAFT,S); updUndo(); refresh(true); renderPane(); }
+function load(cfg, keepHist){ if(play) play.stop(); S=normalize(JSON.parse(JSON.stringify(cfg))); $('#mapname').value=S.name||''; tool=null; drawId=null; selMarker=null; selShape=null; if(keepHist) pushHist(); else { hist=[JSON.stringify(S)]; hpos=0; updUndo(); } refresh(true); renderPane(); ls(LS_DRAFT,S); $('#savestate').textContent=''; }
+
+/* ---------- voorbeeld ---------- */
+function fakeProj(cfg){ const v=cfg.street.view, m=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360)); return r=>{ const k=512*Math.pow(2,v.zoom)*Math.max(120,r[2])/800; return {X:lon=>r[0]+r[2]/2+(lon-v.lon)*k/360, Y:lat=>r[1]+r[3]/2-(m(lat)-m(v.lat))*k/(2*Math.PI), toLL:(x,y)=>[v.lon,v.lat]}; }; }
+function streetStill(cfg,W,H){ return RK.compose(cfg,{focus:[]},W,H,{slot:true,slotFill:RK.themeOf(cfg).clear?null:RK.themeOf(cfg).st.land,logo:LOGO,proj:fakeProj(cfg)}).svg; }
+function streetNotice(){ const f=FORMATS[fmtKey];
+  $('#mapHost').innerHTML='<div style="position:relative">'+streetStill(S,f.inter?(fmtKey==='mobile'?372:858):f.lw,f.inter?null:f.lh).replace('<svg ','<svg style="display:block;width:100%;height:auto" ')+'<div class="stn">'+(BUNDLE?'<b>De straatkaart kan niet laden</b><p>Er is geen verbinding met de kaartserver. Controleer je internetverbinding en probeer het opnieuw.</p><button class="btn blue" data-act="retrySt">Opnieuw proberen</button>':'<b>De straatkaart werkt alleen buiten Claude</b><p>Deze pagina mag geen kaarttegels van internet laden. Download de Kaartenmaker als los bestand en open dat in je browser: daar werken de straat- en routekaarten volledig, net als alle andere kaarten.</p><button class="btn blue" data-act="standalone">Download de Kaartenmaker</button>')+'</div></div>'; }
+function refresh(reset){
+  const f=FORMATS[fmtKey], frame=$('#frame'), body=$('#stageBody'), host=$('#mapHost'), st=S.type==='street';
+  if(f.inter){ frame.style.width=f.w+'px'; frame.style.maxWidth='100%'; }
+  else if(st && stState==='ok'){ frame.style.width=(f.lw+2)+'px'; frame.style.maxWidth='none'; }
+  else { const aw=body.clientWidth-48, ah=Math.max(260, body.clientHeight-44); frame.style.maxWidth='100%'; frame.style.width=Math.round(Math.min(aw, ah*f.lw/f.lh, f.lw*1.5))+'px'; }
+  frame.className=(fmtKey==='mobile'?'phone ':'')+(tool?'tool':'');
+  const hint=$('#hint'), drawing=tool==='line'||tool==='area'||tool==='route'; hint.className=tool?'tool':'';
+  const selS=!tool&&selShape?S.shapes.find(x=>x.id===selShape):null;
+  hint.innerHTML = tool ? esc(HINTS[tool])+(drawing?'<button type="button" data-done>Klaar</button>':'') : selS ? esc(selHint(selS)) : esc(f.inter?'Voorbeeld op '+(fmtKey==='mobile'?'een telefoon':'een breed scherm'):f.dim+' px');
+  $('.stage').dataset.theme=S.theme; $('.stage').dataset.letters=S.letters; $('#btnPlay').hidden=!(S.anim&&S.anim.on); playUI(!!(play&&play.playing()));
+  const opts={logo:LOGO, edit:true, sel:selShape, fixed:f.inter?null:[f.lw,f.lh], onPick, onMove, onHandle, busy:()=>!!tool, onView(){ ls(LS_DRAFT,S); clearTimeout(histT); histT=setTimeout(pushHist,900); }};
+  if(st){
+    if(inst && instKind!=='street'){ inst.destroy(); inst=null; }
+    if(stState==='ok'){ if(!inst){ inst=RKS.mount(host,S,opts); instKind='street'; } else inst.update(S,opts); if(inst.map){ if(tool) inst.map.doubleClickZoom.disable(); else inst.map.doubleClickZoom.enable(); } }
+    else if(stState==='fail') streetNotice();
+    else if(stState!=='loading'){ stState='loading'; host.innerHTML='<div class="rk-msg" style="padding:80px 24px;text-align:center;color:#566074">Straatkaart laden…</div>'; RKS.available().then(()=>{ stState='ok'; },()=>{ stState='fail'; }).then(()=>{ if(S.type==='street'){ refresh(); renderPane(); } }); }
+    fitFrame(); return;
+  }
+  if(inst && instKind==='street'){ inst.destroy(); inst=null; }
+  const pack=buildPack(S);
+  if(!inst){ inst=RK.mount(host,S,pack,opts); instKind='vector'; } else { if(reset) inst.resetView(); inst.update(S,pack,opts); }
+  fitFrame();
+}
+/* de kaart past standaard helemaal in beeld, met bron en logo. Alleen het voorbeeld wordt verkleind, niet de kaart zelf */
+function fitFrame(){
+  const fr=$('#frame'), b=$('#stageBody'), btn=$('#btnFit'), h=fr.offsetHeight, av=b.clientHeight-26, need=!!FORMATS[fmtKey].inter && S.type!=='street' && matchMedia('(min-width:901px)').matches && h>av+4, k=need&&fitOn?Math.max(.5,av/h):1;
+  fr.style.transform=k<1?'scale('+k.toFixed(4)+')':''; fr.style.marginBottom=k<1?Math.round((k-1)*h)+'px':'';
+  btn.hidden=!need; if(need){ const l=Math.round(k*100)+'%'; if(btn.dataset.l!==l){ btn.dataset.l=l; btn.innerHTML=ui('fit')+'<span>'+l+'</span>'; } btn.dataset.tip=fitOn?'Toon op ware grootte':'Pas de kaart in beeld'; btn.setAttribute('aria-label',(fitOn?'Toon op ware grootte':'Pas de kaart in beeld')+', nu '+l); }
+}
+function playUI(on){ document.querySelectorAll('#btnPlay,[data-act="play"]').forEach(b=>{ if(b.dataset.on===String(on)) return; b.dataset.on=on; const l=on?'Stoppen':'Afspelen'; b.innerHTML=ui(on?'stop':'play')+(b.id?'<span>'+l+'</span>':''); b.setAttribute('aria-label',l); }); }
+function onMove(g){ if(g.shape && g.shape.kind==='route') route(g.shape); commit(); if(step===DATA && (dataTab==='locaties'||dataTab==='vormen')) renderPane(); }
+/* klik op een wit punt: tijdens het tekenen rondt het laatste punt de vorm af, daarna haalt een dubbelklik het punt weg */
+function onHandle(id, idx){
+  const s=S.shapes.find(x=>x.id===id); if(!s) return false; const arr=s.kind==='route'?s.way:s.pts;
+  if(tool){ if(id===drawId && (idx===arr.length-1 || (s.kind==='area' && idx===0 && arr.length>2))) finishDraw(); return true; }
+  const now=Date.now(), key=id+':'+idx;
+  if(handleClick && handleClick[0]===key && now-handleClick[1]<450){ handleClick=null;
+    if(arr.length>(s.kind==='area'?3:2)){ arr.splice(idx,1); if(s.kind==='route') route(s); commit({pane:1}); } else toast(s.kind==='area'?'Een gebied heeft minstens drie punten.':'Een lijn heeft minstens twee punten.');
+    return true; }
+  handleClick=[key, now]; return false;
+}
+function selHint(s){ return s.imported?'Geïmporteerde route ligt vast':s.kind==='line'||s.kind==='area'||s.kind==='route'?'Sleep de punten om te wijzigen':'Sleep om te verplaatsen'; }
+function onPick(ll, code, mid, gid){
+  if(tool==='marker'){ addMarker('Nieuwe locatie', ll[0], ll[1]); tool=null; commit({pane:1}); return true; }
+  if(tool==='hl'){ if(code){ const a=S.hl.codes, i=a.indexOf(code); if(i>-1) a.splice(i,1); else a.push(code); commit({pane:1}); } return true; }
+  if(tool==='circle'||tool==='text'||tool==='image'){ const s=addShape(tool,[ll]); if(tool==='image'&&pendingImg){ s.img=pendingImg.img; s.ar=pendingImg.ar; pendingImg=null; } tool=null; commit({pane:1}); return true; }
+  if(tool==='line'||tool==='area'||tool==='route'){
+    const now=Date.now(); let s=S.shapes.find(x=>x.id===drawId);
+    if(s && now-lastClick<330){ lastClick=0; finishDraw(); return true; }
+    lastClick=now; if(!s){ s=addShape(tool,[]); drawId=s.id; }
+    if(tool==='route'){ s.way.push(ll); s.pts=s.way.slice(); if(s.way.length>1) route(s); } else s.pts.push(ll);
+    commit({pane:1}); return true;
+  }
+  if(gid){ selShape=gid; selMarker=null; if(step===DATA){ dataTab='vormen'; renderPane(); } refresh(); return true; }
+  if(mid){ selMarker=mid; if(step===DATA){ dataTab='locaties'; renderPane(); } return false; }
+  if(selShape){ selShape=null; refresh(); if(step===DATA&&dataTab==='vormen') renderPane(); }
+  if(code && step===DATA && dataTab==='cijfers' && S.type!=='locator'){ const el=document.querySelector('[data-row="'+code+'"]'); if(el){ el.focus(); el.select(); el.parentNode.classList.add('flash'); setTimeout(()=>el.parentNode.classList.remove('flash'),900); } }
+  return false;
+}
+function addMarker(name, lon, lat){ const T=RK.themeOf(S), prev=S.markers[S.markers.length-1], d=prev||S.mdef||{}; const m={id:uid(), name, lon:+(+lon).toFixed(5), lat:+(+lat).toFixed(5), color:d.color||(S.type==='street'&&T.mDark?'geel':'oranje'), style:d.style||'pin', icon:d.icon||'let', size:d.size||'m', label:!(S.mdef&&S.mdef.label===false), lp:'a', desc:'', url:''}; S.markers.push(m); selMarker=m.id; return m; }
+function addShape(kind, pts){ const dark=S.type==='street'&&!!RK.themeOf(S).mDark, s={id:uid(), kind, pts, color:kind==='text'?'ink':kind==='route'?(dark?'geel':'blauw'):(dark?'geel':'rood'), label:''};
+  if(kind==='line'){ s.width=4; s.arrow=false; s.dash=false; } if(kind==='route'){ s.width=5; s.way=[]; s.profile='car'; s.showDist=true; } if(kind==='area'){ s.width=2; s.fillOp=0.22; } if(kind==='circle'){ s.r=500; s.width=2; s.fillOp=0.18; } if(kind==='text'){ s.text='Tekst'; s.size='m'; } if(kind==='image'){ s.w=90; }
+  S.shapes.push(s); selShape=s.id; selMarker=null; return s; }
+function finishDraw(){ const s=S.shapes.find(x=>x.id===drawId); if(s){ const n=(s.kind==='route'?s.way:s.pts).length; if(n<(s.kind==='area'?3:2)){ S.shapes=S.shapes.filter(x=>x!==s); selShape=null; toast('Niet genoeg punten: de vorm is niet bewaard.'); } } tool=null; drawId=null; commit({pane:1}); }
+function simplify(pts, tol){ if(pts.length<3) return pts; const keep=new Uint8Array(pts.length), st=[[0,pts.length-1]]; keep[0]=keep[pts.length-1]=1;
+  while(st.length){ const [a,b]=st.pop(); let mx=0, mi=-1; const ax=pts[a][0], ay=pts[a][1], dx=pts[b][0]-ax, dy=pts[b][1]-ay, L=dx*dx+dy*dy||1e-12; for(let i=a+1;i<b;i++){ const t=Math.max(0,Math.min(1,((pts[i][0]-ax)*dx+(pts[i][1]-ay)*dy)/L)), ex=pts[i][0]-ax-t*dx, ey=pts[i][1]-ay-t*dy, d=ex*ex+ey*ey; if(d>mx){ mx=d; mi=i; } } if(mi>-1 && mx>tol*tol){ keep[mi]=1; st.push([a,mi],[mi,b]); } }
+  return pts.filter((p,i)=>keep[i]); }
+async function route(s){
+  if(s.imported) return;
+  const id=s.id, tok=routeTok[id]=uid(), prof={car:'routed-car',bike:'routed-bike',foot:'routed-foot'}[s.profile]||'routed-car'; let res=null;
+  try{ const r=await fetch('https://routing.openstreetmap.de/'+prof+'/route/v1/driving/'+s.way.map(p=>p[0]+','+p[1]).join(';')+'?overview=full&geometries=geojson'), j=await r.json(); if(j.code==='Ok') res=j.routes[0]; }catch(e){}
+  const cur=S.shapes.find(x=>x.id===id); if(!cur || routeTok[id]!==tok) return;
+  if(res){ cur.pts=simplify(res.geometry.coordinates,0.000025).map(p=>[+p[0].toFixed(5),+p[1].toFixed(5)]); cur.dist=Math.round(res.distance); cur.dur=Math.round(res.duration); cur.routed=true; }
+  else { cur.pts=cur.way.slice(); cur.routed=false; cur.dist=0; toast('De route over de weg kon niet worden berekend. Er staat nu een rechte lijn.'); }
+  commit({pane:step===DATA&&dataTab==='vormen'});
+}
+async function geocode(q){ try{ const r=await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=6&fl=weergavenaam,type,centroide_ll&q='+encodeURIComponent(q)), j=await r.json(); return (j.response.docs||[]).map(d=>{ const m=/POINT\(([-\d.]+) ([-\d.]+)\)/.exec(d.centroide_ll||''); return m?{name:d.weergavenaam, type:d.type, lon:+m[1], lat:+m[2]}:null; }).filter(Boolean); }catch(e){ return []; } }
+
+/* ---------- paneel ---------- */
+const field=(label,inner,hint)=>'<label class="f"><span class="fl">'+label+'</span>'+inner+(hint?'<span class="fh">'+hint+'</span>':'')+'</label>';
+const fid=k=>'f-'+k.replace(/\./g,'-');
+const inp=(k,ph,extra)=>'<input type="text" id="'+fid(k)+'" data-k="'+k+'" value="'+esc(get(k)==null?'':get(k))+'" placeholder="'+esc(ph||'')+'"'+(extra||'')+'>';
+const tog=(k,label,hint,re)=>'<label class="tog"><input type="checkbox" id="'+fid(k)+'" data-k="'+k+'"'+(re?' data-re':'')+(get(k)?' checked':'')+'><span class="sw"></span><span>'+label+(hint?'<small>'+hint+'</small>':'')+'</span></label>';
+const seg=(k,opts)=>'<div class="seg" role="group">'+opts.map(o=>'<button type="button" data-set="'+k+'" data-v="'+o[0]+'" class="'+(String(get(k))===String(o[0])?'on':'')+'">'+o[1]+'</button>').join('')+'</div>';
+const sel=(k,opts,extra)=>'<select id="'+fid(k)+'" data-k="'+k+'"'+(extra||'')+'>'+opts.map(o=>'<option value="'+o[0]+'"'+(String(get(k))===String(o[0])?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
+const sws=(attr,cur,list)=>'<div class="sws">'+(list||COLORS).map(c=>'<button type="button" class="swb'+(cur===c[0]?' on':'')+'" '+attr+' data-v="'+c[0]+'" data-tip="'+c[1]+'" aria-label="'+c[1]+'" style="background:'+RK.P[c[0]]+'"></button>').join('')+'</div>';
+const srch=(attrs)=>'<span class="srch">'+ui('search')+'<input type="search" '+attrs+' autocomplete="off"></span>';
+const empty=(icon,title,txt)=>'<div class="empty">'+ui(icon)+'<b>'+title+'</b>'+txt+'</div>';
+const tabBar=(act,cur,list)=>'<div class="tabs">'+list.map(t=>'<button type="button" class="'+(cur===t[0]?'on':'')+'" data-act="'+act+'" data-v="'+t[0]+'">'+t[1]+(t[2]?'<em>'+t[2]+'</em>':'')+'</button>').join('')+'</div>';
+const STREET_DEMO='<path d="M100 300L200 130 390 250 500 120" fill="none" stroke="#fff" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/><path d="M100 300L200 130 390 250 500 120" fill="none" stroke="#1361FF" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="100" cy="300" r="11" fill="#fff" stroke="#1361FF" stroke-width="6"/><path d="M500 120c-9-20-27-31-27-49a27 27 0 1 1 54 0c0 18-18 29-27 49z" fill="#FF6813" stroke="#fff" stroke-width="4"/><circle cx="500" cy="71" r="10" fill="#fff"/>';
+const ART={};
+/* plaatje van een kaarttype: de echte kaart van Overijssel, zonder tekst. ratio = breedte gedeeld door hoogte van het vakje */
+function typeArt(type, ratio){
+  const key=type+ratio; if(ART[key]) return ART[key];
+  if(type==='street') return ART[key]='<svg viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'+STREET_ART+STREET_DEMO+'</svg>';
+  const W=240, hh=Math.round(W/ratio), c=base(); c.type=type; c.text.credit=''; c.show.logo=false; c.show.legend=false; c.show.areaLabels='none'; c.show.context=false; c.symbol.max=17;
+  if(type==='choro'){ c.data.rows=realRows(feats('ov'),'woz'); c.scale.method='quant'; }
+  if(type==='symbol') c.data.rows=realRows(feats('ov'),'inw');
+  if(type==='locator'){ const g=GEO.byCode.GM0163; c.hl={codes:[g.c],color:'blauw'}; c.markers=[{id:'art',name:'',lon:g.x[0],lat:g.x[1],color:'oranje',style:'pin',label:false}]; }
+  const r=RK.compose(c,buildPack(c),W,hh+40,{});
+  return ART[key]=r.svg.replace(/<text[\s\S]*?<\/text>/g,'').replace(/viewBox="[^"]*"/,'viewBox="0 '+(r.map[1]+8)+' '+W+' '+hh+'" preserveAspectRatio="xMidYMid slice"').replace(/role="img" aria-label="[^"]*"/,'aria-hidden="true"');
+}
+function themeArt(k){
+  const T=RK.THEMES[k], key='th'+k+(T.areas||T.clear?S.area+S.letters:''); if(ART[key]) return ART[key];
+  const W=200, c=base(); c.type='locator'; c.theme=k; c.area=S.area; c.letters=S.letters; c.text.credit=''; c.show.logo=false; c.show.areaLabels='none';
+  const g=GEO.byCode.GM0193; c.markers=[{id:'art',name:'',lon:g.x[0],lat:g.x[1],color:'oranje',style:'dot',label:false}];
+  const r=RK.compose(c,buildPack(c),W,150,{}), m=r.map;
+  return ART[key]=r.svg.replace(/<text[\s\S]*?<\/text>/g,'').replace(/viewBox="[^"]*"/,'viewBox="14 '+(m[1]+10)+' '+(W-28)+' '+(m[3]-20)+'" preserveAspectRatio="xMidYMid slice"').replace(/role="img" aria-label="[^"]*"/,'aria-hidden="true"');
+}
+function paneKaart(){
+  const types=[['choro','Kleurenkaart','Gebieden kleuren naar cijfers of categorieën'],['symbol','Symbolenkaart','Cirkels die meegroeien met het cijfer'],['locator','Locatiekaart','Laat zien waar iets gebeurde in de regio'],['street','Straat- en routekaart','Inzoomen tot op de straat, met routes']];
+  const cards='<div class="cards">'+types.map(t=>'<button type="button" class="card'+(S.type===t[0]?' on':'')+'" data-act="type" data-v="'+t[0]+'">'+typeArt(t[0],120/70)+'<b>'+t[1]+'</b><span>'+t[2]+'</span></button>').join('')+'</div>';
+  if(S.type==='street') return '<h2>Wat voor kaart maak je?</h2><p class="lead">Sleep en zoom de kaart rechts naar de plek van je verhaal. Wat je ziet, is wat je publiceert.</p>'+cards+
+    '<h3>Waar?</h3>'+field('Ga naar een plaats, straat of adres',srch('id="goQ" placeholder="Bijvoorbeeld Grote Markt Zwolle"'))+'<div id="goR"></div>'+
+    '<div class="f"><span class="fl">Zoomniveau</span><div class="seg">'+[[9.5,'Regio'],[12.5,'Stad'],[14.5,'Wijk'],[16.5,'Straat']].map(z=>'<button type="button" data-act="zoomTo" data-v="'+z[0]+'">'+z[1]+'</button>').join('')+'</div></div>'+
+    '<h3>Wat staat er op de kaart?</h3>'+RKS.LAYERS.map(l=>tog('street.layers.'+l[0],l[1],l[2])).join('')+'<h3>Kaartelementen</h3>'+tog('show.scale','Schaalbalk')+tog('show.north','Noordpijl');
+  const r=S.scope.region; let extra='';
+  if(r==='wijk') extra=field('Gemeente', sel('scope.gm', GEO.gem.filter(g=>ovSet.has(g.c)).map(g=>[g.c,g.n.replace(/ \(.*\)/,'')]).sort((a,b)=>a[1].localeCompare(b[1])), ' data-re'));
+  if(r==='custom') extra='<div class="f"><span class="fl">Gemeenten in je kaart</span><div class="checks">'+GEO.gem.filter(g=>ovSet.has(g.c)).sort((a,b)=>a.n.localeCompare(b.n)).map(g=>'<label><input type="checkbox" data-custom="'+g.c+'"'+(S.scope.custom.indexOf(g.c)>-1?' checked':'')+'>'+esc(g.n.replace(/ \(.*\)/,''))+'</label>').join('')+'</div><span class="fh">Niets aangevinkt? Dan toont de kaart heel Overijssel.</span></div>';
+  return '<h2>Wat voor kaart maak je?</h2><p class="lead">Wisselen kan later altijd. Je gegevens blijven staan.</p>'+
+    cards+
+    '<h3>Gebied</h3><div class="f">'+sel('scope.region', REGIONS, ' data-re aria-label="Gebied"')+'</div>'+extra+
+    '<h3>Kaartlagen</h3>'+tog('show.context','Omgeving tonen','Buurgemeenten, provincies en Duitsland als rustige achtergrond')+tog('show.places','Plaatsnamen','De grootste kernen, automatisch zonder overlap')+tog('show.rivers','Rivieren','IJssel, Vecht en andere grote rivieren')+tog('show.roads','Snelwegen','Indicatief hoofdwegennet, niet geschikt voor exacte routes')+tog('show.inset','Overzichtskaartje','Klein kaartje van Nederland met het gebied gemarkeerd')+tog('show.scale','Schaalbalk')+tog('show.north','Noordpijl');
+}
+function dataStat(){ const fs=buildPack(S).focus, n=fs.filter(f=>S.data.rows[f.c] && String(S.data.rows[f.c].r||'').trim()!=='').length, sc=RK.buildScale(S,fs,RK.themeOf(S)); return '<b>'+n+' van '+fs.length+'</b> gebieden ingevuld'+(n? ', herkend als '+(sc&&sc.kind==='cat'?'categorieën':'getallen'):'')+(S.type==='symbol'&&n&&!sc?'. Een symbolenkaart heeft getallen nodig':'')+'<i style="--p:'+Math.round(n/Math.max(1,fs.length)*100)+'%"></i>'; }
+const ops=(t,i,n,hidden)=>{ const b=(a,icon,l,off)=>'<button type="button" class="icon sq" data-act="op" data-v="'+t+':'+i+':'+a+'" data-tip="'+l+'" aria-label="'+l+'"'+(off?' disabled':'')+'>'+ui(icon)+'</button>';
+  return '<div class="ops">'+b('up','up','Omhoog',i===0)+b('down','down','Omlaag',i===n-1)+b('dup','copy','Dupliceren')+b('hide',hidden?'eyeoff':'eye',hidden?'Weer tonen':'Verbergen')+
+    '<button type="button" class="icon sq del" data-act="'+(t==='m'?'delMarker':'delShape')+'" data-v="'+i+'" data-tip="Verwijderen" aria-label="Verwijderen">'+ui('trash')+'</button>'+(t==='m'&&n>1?'<button type="button" class="link" data-act="op" data-v="m:'+i+':all">Alle symbolen zo maken</button>':'')+'</div>'; };
+const plain=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+/* eigen symbolen: bibliotheek in deze browser plus de symbolen die in deze kaart zitten */
+const symLib=()=>{ const a=ls(LS_SYM); return Array.isArray(a)?a:[]; };
+function ownSymbols(){ const out=[], seen={}; symLib().forEach(s=>{ if(s&&s.id&&!seen[s.id]){ seen[s.id]=1; out.push(s); } }); Object.keys(S.icons||{}).forEach(id=>{ if(!seen[id]){ seen[id]=1; out.push(Object.assign({id},S.icons[id])); } }); return out; }
+const ownSym=id=>(S.icons&&S.icons[id])||symLib().find(s=>s.id===id)||null;
+const icSvg=(k,onDark)=>{ const ic=RK.ICONS[k], own=ic?null:ownSym(k); if(own) return '<img src="'+(onDark?own.w:own.d)+'" alt="">'; const c=ic||RK.ICONS.let; return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+c.d+(c.spin||'')+'"/>'+(c.fill?'<path d="'+c.fill+'" style="fill:currentColor;stroke:none"/>':'')+'</svg>'; };
+const icName=k=>RK.ICONS[k]?RK.ICONS[k].l:(ownSym(k)||{}).l||RK.ICONS.let.l;
+/* symbolenset: alle symbolen per groep, gefilterd op zoekwoorden */
+function iconGrid(i, m, q){
+  const words=plain(q).split(/\s+/).filter(Boolean), cur=RK.ICONS[m.icon]||ownSym(m.icon)?m.icon:'let', match=t=>words.every(w=>t.indexOf(w)>-1);
+  const btn=(k,l)=>'<button type="button" class="icb'+(cur===k?' on':'')+'" data-mset="'+i+'.icon" data-v="'+k+'" data-tip="'+esc(l)+'" aria-label="'+esc(l)+'">'+icSvg(k)+'</button>';
+  let h='', hits=0; const own=ownSymbols().filter(s=>match(plain(s.l))), seen={};
+  h+='<div class="icg">Eigen symbolen</div>'+(own.length?'<div class="icons">'+own.map(s=>btn(s.id,s.l)).join('')+'</div>':'')+'<button type="button" class="btn sm" data-act="sym" data-v="'+i+'" style="margin-top:'+(own.length?8:0)+'px">'+ui('plus')+'Eigen symbool maken of uploaden</button>'; hits+=own.length;
+  RK.ICON_GROUPS.forEach((g,gi)=>{ const ks=Object.keys(RK.ICONS).filter(k=>{ const ic=RK.ICONS[k]; return ic.g.indexOf(gi)>-1 && !(words.length&&seen[k]) && match(plain(ic.l+' '+ic.k+' '+k)); }); ks.forEach(k=>seen[k]=1); if(!ks.length) return; hits+=ks.length;
+    h+='<div class="icg">'+g+'</div><div class="icons">'+ks.map(k=>btn(k,RK.ICONS[k].l)).join('')+'</div>'; });
+  return hits||!words.length?h:h+'<div class="note" style="margin:10px 0 0">Geen symbool gevonden voor dit woord. Probeer een ander woord, of maak je eigen symbool.</div>';
+}
+function iconPicker(i, m){
+  const k=RK.ICONS[m.icon]||ownSym(m.icon)?m.icon:'let', open=pickOpen===m.id, light=/10$|^(wit|geel|groen)$/.test(m.color), turn=RK.ICONS[k]&&RK.ICONS[k].r;
+  return '<div class="icsel"><span class="iccur" style="background:'+(RK.P[m.color]||RK.P.oranje)+';color:'+(light?'#131720':'#fff')+'">'+icSvg(k,!light)+'</span><b style="flex:1;min-width:0;font-weight:600">'+esc(icName(k))+'</b><button type="button" class="btn sm" data-act="pick" data-v="'+m.id+'">'+(open?ui('x')+'Sluiten':ui('search')+'Ander symbool')+'</button></div>'+
+    (turn?'<div class="f"><span class="fl">Pijl wijst naar</span><div class="seg">'+[[0,'N'],[45,'NO'],[90,'O'],[135,'ZO'],[180,'Z'],[225,'ZW'],[270,'W'],[315,'NW']].map(o=>'<button type="button" data-mset="'+i+'.rot" data-v="'+o[0]+'" class="'+((+m.rot||0)===o[0]?'on':'')+'" style="padding:6px 2px">'+o[1]+'</button>').join('')+'</div></div>':'')+
+    (open?'<div class="icbox">'+srch('data-icq="'+i+'" value="'+esc(pickQ)+'" placeholder="Zoek, bijvoorbeeld wolf of mist" aria-label="Zoek in '+Object.keys(RK.ICONS).length+' symbolen"')+'<div id="icg-'+i+'">'+iconGrid(i,m,pickQ)+'</div></div>':'');
+}
+/* ---------- eigen symbool: stijlvoorbeeld, AI-opdracht en upload ---------- */
+function styleSVG(){
+  const ids=['huis','koe','regen','trein','fiets','let'], S2=12.5;
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" width="1536" height="1024"><rect width="1536" height="1024" fill="#fff"/>'+ids.map((k,n)=>'<g transform="translate('+((n%3)*512+256-150)+' '+(Math.floor(n/3)*512+256-150)+') scale('+S2+')"><path d="'+RK.ICONS[k].d+'" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>').join('')+'</svg>';
+}
+function symPrompt(subject){
+  return 'Maak één pictogram van: '+(subject.trim()||'[vul hier je onderwerp in, bijvoorbeeld een korhoen]')+'.\n\nGebruik exact de stijl van de zes voorbeelden in de bijgevoegde afbeelding.\n\nEisen:\n- zwart lijnpictogram op een effen witte achtergrond\n- alleen lijnen: geen vlakvulling, geen kleur, geen grijstinten, geen schaduw en geen verloop\n- overal dezelfde lijndikte als in de voorbeelden (ongeveer 9 procent van de hoogte van het pictogram)\n- ronde lijnuiteinden en afgeronde hoeken\n- sterk vereenvoudigd, in vooraanzicht of zijaanzicht, met zo weinig lijnen als mogelijk\n- op 20 pixels groot nog herkenbaar\n- gecentreerd, met rondom minstens 15 procent witruimte\n- vierkant beeld van 1024 bij 1024 pixels\n- geen tekst, letters of cijfers, geen kader en geen cirkel om het pictogram\n\nLever alleen dit ene pictogram, niet zes.';
+}
+/* maakt van een afbeelding een eenkleurig symbool: wit en donker, op een doorzichtige achtergrond */
+function symbolFromImage(img){
+  const N=256, c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d',{willReadFrequently:true});
+  const iw=img.naturalWidth||N, ih=img.naturalHeight||N, k=Math.min(N/iw,N/ih), w=iw*k, hh=ih*k; x.drawImage(img,(N-w)/2,(N-hh)/2,w,hh);
+  const d=x.getImageData(0,0,N,N).data, A=new Float32Array(N*N), lum=i=>0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2];
+  let transp=0; for(let i=3;i<d.length;i+=4) if(d[i]<200) transp++;
+  const useAlpha=transp>N*N*0.05; let sum=0, n=0;
+  if(!useAlpha) for(let p=0;p<N;p++) for(const q of [p,(N-1)*N+p,p*N,p*N+N-1]){ sum+=lum(q*4); n++; }
+  const darkBg=!useAlpha && sum/n<128; let minx=N, miny=N, maxx=-1, maxy=-1, on=0;
+  for(let i=0;i<N*N;i++){ let a; if(useAlpha) a=d[i*4+3]/255; else { const L=lum(i*4); a=Math.max(0,Math.min(1,(darkBg?L-70:190-L)/120)); }
+    A[i]=a; if(a>0.35){ on++; const px=i%N, py=(i/N)|0; if(px<minx) minx=px; if(px>maxx) maxx=px; if(py<miny) miny=py; if(py>maxy) maxy=py; } }
+  if(maxx<0) throw {code:'empty'};
+  const bw=maxx-minx+1, bh=maxy-miny+1, side=Math.max(bw,bh), OUT=96, pad=5;
+  const make=(r,g,b)=>{ const m=document.createElement('canvas'); m.width=m.height=N; const mx=m.getContext('2d'), im=mx.createImageData(N,N); for(let i=0;i<N*N;i++){ im.data[i*4]=r; im.data[i*4+1]=g; im.data[i*4+2]=b; im.data[i*4+3]=Math.round(A[i]*255); } mx.putImageData(im,0,0);
+    const o=document.createElement('canvas'); o.width=o.height=OUT; const ox=o.getContext('2d'); ox.imageSmoothingQuality='high'; const sc=(OUT-2*pad)/side; ox.drawImage(m,minx,miny,bw,bh,(OUT-bw*sc)/2,(OUT-bh*sc)/2,bw*sc,bh*sc); return o.toDataURL('image/png'); };
+  return {w:make(255,255,255), d:make(19,23,32), cover:on/(bw*bh)};
+}
+function symList(){ const own=ownSymbols(); return own.length?'<div class="symown">'+own.map(s=>'<div><span class="iccur" style="background:#1361FF"><img src="'+s.w+'" alt=""></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(s.l)+'</span><button type="button" class="icon sq" data-sym="del" data-v="'+s.id+'" data-tip="Verwijderen" aria-label="Verwijder '+esc(s.l)+'">'+ui('trash')+'</button></div>').join('')+'</div>':'<div class="note">Je hebt nog geen eigen symbolen.</div>'; }
+function openSymbols(target){
+  symTarget=target; pendingSym=null;
+  $('#dialog').innerHTML='<div class="dialog-head"><div><h2>Eigen symbool maken</h2><p class="lead">Staat je symbool niet in de set? Laat het door AI tekenen in dezelfde stijl en voeg het toe. Je eigen symbolen blijven bewaard in deze browser en gaan mee in de kaart.</p></div><button type="button" class="icon" data-close aria-label="Sluiten">'+ui('x')+'</button></div>'+
+    '<div class="symcols"><div><h3 class="first">1. Download het stijlvoorbeeld</h3><div class="styleprev">'+styleSVG().replace(' width="1536" height="1024"','')+'</div><button class="btn sm" data-sym="style">Download stijlvoorbeeld (PNG)</button>'+
+    '<h3>2. Laat AI het symbool tekenen</h3><p style="font-size:13px;color:var(--mute)">Open een AI-beeldgenerator die een voorbeeldafbeelding aanneemt, zoals ChatGPT, Gemini of Adobe Firefly. Voeg het stijlvoorbeeld toe en plak de opdracht hieronder.</p>'+field('Wat moet het symbool voorstellen?','<input type="text" id="symSubject" placeholder="Bijvoorbeeld: een korhoen, van opzij gezien" autocomplete="off">')+'<textarea class="code" id="symPromptBox" readonly rows="9" aria-label="Opdracht voor de AI" style="white-space:pre-wrap;min-height:170px">'+esc(symPrompt(''))+'</textarea><div class="row" style="margin-top:8px"><button class="btn sm blue" data-sym="copy">Kopieer opdracht</button></div></div>'+
+    '<div><h3 class="first">3. Upload het resultaat</h3><p style="font-size:13px;color:var(--mute)">PNG, JPG of SVG. Zwarte lijnen op een witte achtergrond werken het best. De achtergrond wordt weggehaald en het symbool krijgt daarna de kleur die je bij de marker kiest.</p><button class="btn sm blue" data-sym="choose">Kies afbeelding</button><div id="symPrev"></div>'+
+    '<h3>Mijn symbolen</h3><div id="symList">'+symList()+'</div></div></div>';
+  openModal();
+}
+function symPreview(name){
+  const p=pendingSym, warn=p.cover>0.55?'<div class="note warn">Dit lijkt geen lijnpictogram: het beeld is grotendeels gevuld. Controleer het voorbeeld hieronder. Een foto of kleurenlogo plaats je beter met Eigen afbeelding bij Vormen.</div>':'';
+  $('#symPrev').innerHTML=warn+'<div class="symtry">'+[['oranje','w'],['blauw','w'],['donker','w'],['geel','d'],['blauw10','d']].map(c=>'<span class="iccur big" style="background:'+RK.P[c[0]]+'"><img src="'+p[c[1]]+'" alt=""></span>').join('')+'<span class="iccur" style="background:'+RK.P.oranje+'" title="Ware grootte op de kaart"><img src="'+p.w+'" alt=""></span></div>'+field('Naam van het symbool','<input type="text" id="symName" value="'+esc(name)+'" maxlength="40">')+'<button class="btn blue" data-sym="add">Toevoegen aan mijn symbolen</button>';
+}
+/* klein teken in de lijst: zelfde kleur en vorm als op de kaart */
+function mkGlyph(m,i){ const light=/10$|^(wit|geel|groen)$/.test(m.color), st=m.style; return '<span class="mg" style="background:'+(RK.P[m.color]||RK.P.oranje)+';color:'+(light?'#131720':'#fff')+'">'+(st==='icon'?icSvg(RK.ICONS[m.icon]||ownSym(m.icon)?m.icon:'let',!light):st==='num'?i+1:st==='dot'||st==='pulse'?'<i class="'+st+'"></i>':ui('pin'))+'</span>'; }
+function markerCard(m,i){
+  const on=selMarker===m.id, head='<div class="mk'+(on?' sel':'')+(m.hidden?' off':'')+'" data-mid="'+m.id+'">';
+  if(!on) return head+'<button type="button" class="mk-row" data-act="selMarker" data-v="'+m.id+'" aria-expanded="false">'+mkGlyph(m,i)+'<span class="nm">'+esc(m.name||'Zonder naam')+'</span>'+(m.hidden?'<small>verborgen</small>':'')+ui('chev')+'</button></div>';
+  return head+'<div class="mk-head">'+mkGlyph(m,i)+'<input type="text" class="nm" aria-label="Naam van locatie '+(i+1)+'" data-mk="'+i+'.name" value="'+esc(m.name)+'"><button type="button" class="icon sq" data-act="selMarker" data-v="'+m.id+'" aria-expanded="true" aria-label="Inklappen" data-tip="Inklappen">'+ui('chev')+'</button></div><div class="mk-body">'+
+    '<div class="f"><div class="seg">'+[['pin','Pin'],['dot','Stip'],['num','Nummer'],['pulse','Puls'],['icon','Symbool']].map(o=>'<button type="button" data-mset="'+i+'.style" data-v="'+o[0]+'" class="'+(m.style===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div></div>'+
+    (m.style==='icon'?iconPicker(i,m):'')+
+    '<div class="f"><span class="fl">Grootte</span><div class="seg">'+[['s','Klein'],['m','Normaal'],['l','Groot'],['xl','Extra groot']].map(o=>'<button type="button" data-mset="'+i+'.size" data-v="'+o[0]+'" class="'+((m.size||'m')===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div></div>'+
+    '<span class="fl">Kleur</span>'+sws('data-mset="'+i+'.color"',m.color)+
+    '<details'+(m.desc||m.url?' open':'')+'><summary>'+ui('chev')+'Toelichting, link en label</summary><div style="margin-top:12px">'+field('Toelichting in de tooltip','<input type="text" data-mk="'+i+'.desc" value="'+esc(m.desc||'')+'" placeholder="Wat gebeurde hier?">')+field('Link naar artikel','<input type="url" data-mk="'+i+'.url" value="'+esc(m.url||'')+'" placeholder="https://www.oost.nl/…">')+
+    '<div class="row">'+field('Label','<select data-mk="'+i+'.lp">'+[['a','Automatisch'],['r','Rechts'],['l','Links'],['t','Boven'],['b','Onder'],['x','Verbergen']].map(o=>'<option value="'+o[0]+'"'+(((m.label===false)?'x':m.lp||'a')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>')+field('Coördinaten','<input type="text" data-mk="'+i+'.ll" value="'+m.lat+', '+m.lon+'">')+'</div></div></details>'+ops('m',i,S.markers.length,m.hidden)+'</div></div>';
+}
+function shapeCard(s,i){
+  const names={line:'Lijn of pijl',route:'Route',area:'Gebied',circle:'Cirkel',text:'Tekst',image:'Afbeelding'}, sk=(f,extra)=>'data-sk="'+i+'.'+f+'"'+(extra||''), tg=(f,l)=>'<label class="tog"><input type="checkbox" '+sk(f)+(s[f]?' checked':'')+'><span class="sw"></span><span>'+l+'</span></label>';
+  let b='';
+  if((s.kind==='line'||s.kind==='area')&&!s.imported) b+='<div class="note" style="margin-top:0"><b>Aanpassen op de kaart</b><br>Sleep een wit punt om het te verplaatsen. Sleep een klein blauw punt om een knik toe te voegen. Dubbelklik op een wit punt om het weg te halen. Sleep '+(s.kind==='area'?'het vlak':'de lijn')+' zelf om alles te verschuiven.</div>';
+  if(s.kind==='circle') b+='<div class="note" style="margin-top:0">Sleep de cirkel om hem te verplaatsen. Sleep het witte punt op de rand om de straal te wijzigen.</div>';
+  if(s.kind==='text') b+=field('Tekst','<input type="text" '+sk('text')+' value="'+esc(s.text||'')+'">')+'<div class="seg" style="margin-bottom:9px">'+[['s','Klein'],['m','Middel'],['l','Groot']].map(o=>'<button type="button" data-sset="'+i+'.size" data-v="'+o[0]+'" class="'+(s.size===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div>';
+  if(s.kind==='route' && s.imported) b+='<div class="note" style="margin-top:0"><b>'+RK.fmtKm(s.dist)+'</b> uit je bestand'+(s.name?' ('+esc(s.name)+')':'')+'.</div>';
+  else if(s.kind==='route') b+='<div class="seg" style="margin-bottom:9px">'+[['car','Auto'],['bike','Fiets'],['foot','Te voet']].map(o=>'<button type="button" data-sset="'+i+'.profile" data-v="'+o[0]+'" class="'+(s.profile===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div><div class="note" style="margin-top:0">'+(s.way.length<2?'Klik nog een eindpunt aan op de kaart.':s.routed?'<b>'+RK.fmtKm(s.dist)+'</b> over de weg, ongeveer '+Math.max(1,Math.round(s.dur/60))+' minuten. Sleep de witte punten om de route te verleggen.':'Rechte lijn: de route over de weg is niet berekend.')+'</div>';
+  if(s.kind!=='image') b+='<div class="sws">'+(s.kind==='text'?[['ink','Tekstkleur']]:[]).concat(COLORS).map(c=>'<button type="button" class="swb'+(s.color===c[0]?' on':'')+'" data-sset="'+i+'.color" data-v="'+c[0]+'" data-tip="'+c[1]+'" aria-label="'+c[1]+'" style="background:'+(c[0]==='ink'?RK.themeOf(S).ink:RK.P[c[0]])+'"></button>').join('')+'</div>';
+  if(s.kind==='circle') b+='<div class="row" style="margin-top:10px">'+field('Straal in meters','<input type="text" inputmode="numeric" '+sk('r',' data-n')+' value="'+(s.r||500)+'">')+'</div>';
+  if(s.kind==='image') b+='<label class="f"><span class="fl">Grootte</span><input type="range" min="24" max="320" '+sk('w',' data-n')+' value="'+(s.w||90)+'" style="width:100%"></label>';
+  if(s.kind==='line'||s.kind==='route') b+='<label class="f" style="margin-top:10px"><span class="fl">Dikte</span><input type="range" min="2" max="10" step="0.5" '+sk('width',' data-n')+' value="'+(s.width||4)+'" style="width:100%"></label>';
+  if(s.kind==='line') b+=tg('arrow','Pijlpunt aan het einde');
+  if(s.kind==='line'||s.kind==='area'||s.kind==='circle'||s.kind==='route') b+=tg('dash','Stippellijn');
+  if(s.kind==='route'||s.kind==='circle') b+='<label class="tog"><input type="checkbox" '+sk('showDist')+(s.showDist!==false?' checked':'')+'><span class="sw"></span><span>Afstand tonen</span></label>';
+  if(s.kind!=='text'&&s.kind!=='image') b+=field('Eigen label','<input type="text" '+sk('label')+' value="'+esc(s.label||'')+'" placeholder="'+(s.kind==='route'?'Bijvoorbeeld: omleidingsroute':'Optioneel')+'">');
+  b+=ops('s',i,S.shapes.length,s.hidden);
+  const on=selShape===s.id, nm=(s.imported?'Geïmporteerde route':names[s.kind])+(s.kind==='text'&&s.text?': '+esc(s.text.slice(0,30)):s.label?': '+esc(s.label.slice(0,30)):''), light=/10$|^(wit|geel|groen)$/.test(s.color), g='<span class="mg" style="background:'+(s.color==='ink'||!RK.P[s.color]?RK.P.donker:RK.P[s.color])+';color:'+(light?'#131720':'#fff')+'">'+ui({line:'line',route:'route',area:'area',circle:'circle',text:'text',image:'image'}[s.kind])+'</span>', head='<div class="mk'+(on?' sel':'')+(s.hidden?' off':'')+'" data-sid="'+s.id+'">';
+  if(!on) return head+'<button type="button" class="mk-row" data-act="selShape" data-v="'+s.id+'" aria-expanded="false">'+g+'<span class="nm">'+nm+'</span>'+(s.hidden?'<small>verborgen</small>':'')+ui('chev')+'</button></div>';
+  return head+'<div class="mk-head">'+g+'<span class="nm">'+nm+'</span><button type="button" class="icon sq" data-act="selShape" data-v="'+s.id+'" aria-expanded="true" aria-label="Inklappen" data-tip="Inklappen">'+ui('chev')+'</button></div><div class="mk-body">'+b+'</div></div>';
+}
+function paneData(){
+  const st=S.type==='street', loc=S.type==='locator'||st; if(loc && dataTab==='cijfers') dataTab='locaties'; if(st && dataTab==='uitlichten') dataTab='locaties';
+  let h='<h2>'+(st?'Locaties, routes en vormen':loc?'Locaties en gebieden':'Vul je kaart')+'</h2><p class="lead">'+(st?'Zet punten en pictogrammen neer, teken een route of markeer een gebied.':loc?'Zet markers op de kaart, teken vormen en licht gebieden uit.':'Laad een Excel- of CSV-bestand in, typ de cijfers zelf of zet er locaties bij.')+'</p>';
+  h+=tabBar('tab',dataTab,(loc?[]:[['cijfers','Cijfers']]).concat([['locaties','Locaties',S.markers.length],['vormen',st?'Routes en vormen':'Vormen',S.shapes.length]],st?[]:[['uitlichten','Uitlichten',S.hl.codes.length]]));
+  if(dataTab==='cijfers'){
+    const fs=buildPack(S).focus.slice().sort((a,b)=>a.n.localeCompare(b.n));
+    h+='<button type="button" class="drop" data-act="csv"><span class="di">'+ui('upload')+'</span><b>Excel- of CSV-bestand inladen</b><span>Sleep het hierheen of klik. Gebieden en cijfers worden herkend.</span></button>'+
+      '<div class="acts"><button type="button" class="btn sm'+(paneData.open?' on':'')+'" data-act="togPaste" aria-expanded="'+!!paneData.open+'">'+ui('paste')+'Plakken uit Excel</button><button type="button" class="btn sm" data-act="template">'+ui('download')+'Invulsjabloon</button></div>'+
+      (paneData.open?'<div class="f"><textarea id="pasteBox" rows="5" aria-label="Geplakte gegevens" placeholder="Zwolle&#9;12,5&#10;Enschede&#9;18,2&#10;Deventer&#9;9,7"></textarea><span class="fh">Kopieer in Excel de cellen met de gebieden en de cijfers. Daarna kies je welke kolommen je gebruikt.</span><button type="button" class="btn sm blue" data-act="paste" style="margin-top:10px">Verwerken</button></div>':'')+
+      '<h3>Cijfers per gebied</h3><div class="dst" id="dstat">'+dataStat()+'</div><div class="dtable"><div class="dth" aria-hidden="true"><span>Gebied</span><span>Cijfer</span></div>'+fs.map(f=>'<div><label for="r-'+f.c+'">'+esc(f.n)+'</label><input type="text" id="r-'+f.c+'" data-row="'+f.c+'" value="'+esc((S.data.rows[f.c]||{}).r||'')+'" inputmode="decimal" autocomplete="off"></div>').join('')+'</div>'+
+      '<span class="fh">Klik op een gebied in de kaart om naar het invulveld te springen. Tekst in plaats van getallen wordt een kaart met categorieën.</span>'+
+      '<h3>Notatie</h3><div class="row">'+field('Decimalen', sel('data.dec',[[0,'0'],[1,'1'],[2,'2'],[3,'3']]))+field('Ervoor', inp('data.pre','€ '))+field('Erachter', inp('data.suf','%'))+'</div>'+
+      '<button type="button" class="btn sm" data-act="clearData">'+ui('trash')+'Alle cijfers wissen</button>';
+  } else if(dataTab==='locaties'){
+    h+=field(st?'Zoek een adres, straat of plaats':'Zoek een plaats of plak coördinaten',srch('id="placeQ" placeholder="'+(st?'Bijvoorbeeld Stationsplein Enschede':'Ootmarsum of 52.2215, 6.8937')+'"'),st?'Adressen komen uit het landelijke adressenbestand (PDOK). Coördinaten plakken kan ook.':'Coördinaten kopieer je uit Google Maps met de rechtermuisknop.')+'<div id="placeR"></div>'+
+      '<div class="acts"><button type="button" class="btn sm'+(tool==='marker'?' on':'')+'" data-act="tool" data-v="marker">'+ui('target')+'Aanwijzen op de kaart</button><button type="button" class="btn sm'+(paneData.bulk?' on':'')+'" data-act="togBulk" aria-expanded="'+!!paneData.bulk+'">'+ui('list')+'Meerdere tegelijk</button>'+(st&&S.markers.length+S.shapes.length?'<button type="button" class="btn sm" data-act="fitAll">'+ui('fit')+'Alles in beeld</button>':'')+'</div>'+
+      (paneData.bulk?'<div class="f"><textarea id="bulkBox" rows="5" aria-label="Locaties, één per regel" placeholder="Windpark Noord; 52.62; 6.28&#10;52.58, 6.45&#10;Ootmarsum"></textarea><span class="fh">Eén locatie per regel: een naam met coördinaten, alleen coördinaten of een plaatsnaam. Plakken uit Excel kan ook. Nieuwe symbolen nemen de stijl van je laatste symbool over.</span><button type="button" class="btn sm blue" data-act="bulk" style="margin-top:10px">Toevoegen</button></div>':'')+
+      (S.markers.length?'<div class="mks">'+S.markers.map(markerCard).join('')+'</div>':empty('pin','Nog geen locaties','Zoek een plek of wijs hem aan op de kaart. Daarna kun je de marker verslepen.'))+
+      (st?'':tog('zoomMarkers','Inzoomen op de locaties','De kaart snijdt uit rond je markers in plaats van het hele gebied'));
+  } else if(dataTab==='vormen'){
+    const tb=(k,l,icon,act)=>'<button type="button" class="toolb'+(tool===k?' on':'')+'" data-act="'+(act||'tool')+'" data-v="'+k+'">'+ui(icon)+l+'</button>';
+    h+='<p style="margin-bottom:12px">Kies wat je wilt tekenen en klik daarna op de kaart.</p><div class="toolgrid">'+(st?tb('route','Route over de weg','route'):'')+tb('line','Lijn of pijl','line')+tb('area','Gebied','area')+tb('circle','Cirkel','circle')+tb('text','Tekst','text')+tb('image','Eigen afbeelding','image','imgPick')+(st?'':tb('geo','GPX of KML inladen','upload','geoPick'))+'</div>'+
+      (st?'<div class="acts"><button type="button" class="btn sm" data-act="geoPick">'+ui('upload')+'GPX, KML of GeoJSON inladen</button></div>':'')+
+      (S.shapes.length?'<div class="mks" style="margin-top:16px">'+S.shapes.map(shapeCard).join('')+'</div>':empty(st?'route':'line','Nog niets getekend',st?'Klik bij Route over de weg een begin en een einde aan. De lijn volgt de weg.':'Teken bijvoorbeeld een pijl naar de plek of een cirkel om een gebied.'));
+  } else {
+    const names=S.hl.codes.map(c=>{ const f=GEO.byCode[c]; return f?'<span class="chip">'+esc(f.n.replace(/ \(.*\)/,''))+'<button type="button" data-act="unhl" data-v="'+c+'" aria-label="'+esc(f.n)+' niet meer uitlichten">'+ui('x')+'</button></span>':''; }).join('');
+    h+='<p>Geef één of meer gebieden een opvallende kleur en een naamlabel, bijvoorbeeld de gemeente waar je verhaal over gaat.</p><div class="acts"><button type="button" class="btn sm'+(tool==='hl'?' on':'')+'" data-act="tool" data-v="hl">'+ui(tool==='hl'?'check':'target')+(tool==='hl'?'Klaar met aanklikken':'Aanklikken op de kaart')+'</button></div>'+(names?'<div class="chips">'+names+'</div>':empty('area','Nog niets uitgelicht','Klik op de knop hierboven en daarna op een gebied in de kaart.'))+'<h3>Kleur</h3>'+sws('data-set="hl.color"',S.hl.color);
+  }
+  return h;
+}
+function paneStijl(){
+  const T=RK.THEMES, fs=S.type==='street'?[]:buildPack(S).focus, sc=RK.buildScale(S,fs,RK.themeOf(S)), clr=!!RK.themeOf(S).clear;
+  let h='<h2>Vormgeving</h2><p class="lead">Alle keuzes blijven binnen de huisstijl van RTV Oost.</p><h3 class="first">Ondergrond</h3><div class="themes">'+Object.keys(T).map(k=>{ const c=!!T[k].clear, ink=c?RK.themeOf({theme:k,letters:S.letters}).ink:T[k].ink; return '<button type="button" class="theme'+(c?' wide':'')+(S.theme===k?' on':'')+'" data-act="theme" data-v="'+k+'"><div class="thp'+(c?' ruit'+(S.letters==='wit'?' d':''):'')+'"'+(c?'':' style="background:'+T[k].bg+'"')+'><i style="background:'+ink+'"></i>'+themeArt(k)+'</div><span>'+T[k].label+(c?'<small>Om te keyen of voor je eigen achtergrond</small>':'')+'</span></button>'; }).join('')+'</div>';
+  if(clr) h+='<h3>Transparante kaart</h3>'+field('Letters en logo', seg('letters',[['donker','Donker'],['wit','Wit']]),'Kies wat leesbaar is op de achtergrond die je er zelf achter zet.')+
+    (S.type==='locator'||S.type==='symbol'?'<div class="f"><span class="fl">Kleur van het gebied</span>'+sws('data-set="area"',RK.P[S.area]?(S.area==='licht'?'blauw10':S.area):'wit')+'</div>':'')+
+    (S.type==='street'?'':tog('show.context','Omgeving tonen','Alleen de grenzen als lijn, zonder vulling',1)+(S.show.context!==false?tog('show.fade','Zachte randen','De lijnen van de omgeving vervagen aan de rand van de kaart'):''))+
+    '<div class="note">De ruitjes laten zien wat doorzichtig is. Ze komen niet in je bestand. Een PNG, SVG of HTML-kaart is echt doorzichtig. Voor video kies je bij stap 6 losse PNG-beelden of een MP4 met keykleur.</div>';
+  const ak=RK.themeOf(S).areaKey;
+  if(ak && (S.type==='locator'||S.type==='symbol')) h+='<h3>Kleur van het gebied</h3><div class="seg" role="group">'+[['wit','Wit'],['licht','Lichtblauw']].map(o=>'<button type="button" data-set="area" data-v="'+o[0]+'" class="'+(ak===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div><span class="fh" style="display:block;margin-top:6px">De omgeving heeft de kleur van de ondergrond. Het gebied van je kaart, bijvoorbeeld Overijssel, steekt daar licht tegen af.</span>';
+  if(S.type==='street') h+='<div class="note">'+(clr?'Alleen het land tussen de wegen wordt doorzichtig. Zet bij stap 1 bebouwing, groen of water uit voor een kaart met alleen lijnen.':'De straatkaart kleurt mee met de ondergrond.')+' Welke lagen zichtbaar zijn, stel je in bij stap 1.</div>';
+  if(S.type==='choro'){
+    if(sc && sc.kind==='cat'){ h+='<h3>Kleur per categorie</h3>'+sc.cats.map((c,i)=>'<div class="f"><span class="fl">'+esc(c)+'</span>'+sws('data-cat="'+esc(c)+'"',(S.scale.cat&&S.scale.cat[c])||RK.CATS[i%6])+'</div>').join(''); }
+    else {
+      h+='<h3>Kleurenschaal</h3><div class="ramps">'+Object.keys(RK.RAMPS).map(k=>'<button type="button" class="rampb'+(S.scale.ramp===k?' on':'')+'" data-set="scale.ramp" data-v="'+k+'"><i style="background:linear-gradient(90deg,'+RK.RAMPS[k].s.join(',')+')"></i>'+RK.RAMPS[k].label+'</button>').join('')+'</div>'+
+      '<div style="margin-top:12px">'+seg('scale.mode',[['steps','In stappen'],['cont','Vloeiend']])+'</div>'+
+      (S.scale.mode==='steps'?'<div class="row" style="margin-top:12px">'+field('Aantal klassen', sel('scale.n',[2,3,4,5,6,7].map(n=>[n,n])))+field('Indeling', sel('scale.method',[['nice','Ronde getallen'],['equal','Gelijke stappen'],['quant','Evenveel gebieden per klas'],['manual','Eigen grenzen']],' data-re'))+'</div>'+(S.scale.method==='manual'?field('Grenzen', inp('scale.breaks','10; 20; 30'),'Scheid de klassegrenzen met een puntkomma.'):''):'')+
+      tog('scale.reverse','Schaal omdraaien','Laag wordt donker en hoog wordt licht');
+    }
+  }
+  if(S.type==='symbol') h+='<h3>Cirkels</h3>'+sws('data-set="symbol.color"',S.symbol.color)+'<label class="f" style="margin-top:12px"><span class="fl">Grootste cirkel</span><input type="range" id="f-symbol-max" data-k="symbol.max" data-num min="12" max="60" value="'+S.symbol.max+'" style="width:100%"></label>';
+  if(S.type!=='street') h+='<h3>Labels op de kaart</h3>'+field('Namen van gebieden', seg('show.areaLabels',[['auto','Waar het past'],['all','Zoveel mogelijk'],['none','Geen']]));
+  if(S.type!=='locator' && S.type!=='street') h+=tog('show.valueLabels','Waarden in de kaart','Toont het cijfer in elk gebied waar ruimte is')+tog('show.legend','Legenda tonen');
+  h+='<h3>Interactie in de online kaart</h3>'+tog('show.tooltip','Tooltips','Naam en waarde bij aanwijzen of aantikken')+tog('show.zoom','Zoomknoppen','Lezers kunnen inzoomen en de kaart verschuiven')+(S.type==='street'?tog('show.pan','Kaart verschuifbaar','Uit: lezers zien precies jouw uitsnede'):'');
+  return h;
+}
+function paneTekst(){
+  return '<h2>Titel en bron</h2><p class="lead">Vertel in de kop al wat de lezer ziet. De bron hoort er altijd bij.</p>'+
+    field('Titel','<textarea id="f-text-title" data-k="text.title" rows="2" placeholder="Wat laat de kaart zien?">'+esc(S.text.title)+'</textarea>')+
+    (RK.themeOf(S).tBlue ? field('Kleur van de titel', seg('text.titleColor',[['zwart','Zwart'],['blauw','Oost Blauw']])) : '<div class="note" style="margin:-2px 0 16px">'+(RK.themeOf(S).clear?'De titel is wit, omdat je bij stap 4 witte letters hebt gekozen.':'De titel is wit bij de ondergrond '+RK.THEMES[S.theme].label+'. Zwart of blauw kies je bij de ondergrond Wit of Lichtblauw (stap 4).')+'</div>')+
+    field('Toelichting','<textarea id="f-text-sub" data-k="text.sub" rows="2" placeholder="Eén zin uitleg, bijvoorbeeld de periode of eenheid">'+esc(S.text.sub)+'</textarea>')+
+    '<h3>Legenda en bron</h3>'+
+    (S.type!=='locator'?field('Titel van de legenda', inp('text.legend','Bijvoorbeeld: inwoners per km²')):'')+
+    field('Bron', inp('text.source','CBS, 2026'),'Het woord Bron wordt er automatisch voor gezet.')+
+    field('Naamsvermelding', inp('text.credit','Kaart: RTV Oost'))+
+    field('Voetnoot', inp('text.note','Optioneel'))+
+    tog('show.logo','Logo van RTV Oost','Rechtsonder, blauw of wit afhankelijk van de ondergrond')+
+    '<h3>Toegankelijkheid</h3>'+
+    field('Beschrijving voor schermlezers','<textarea id="f-text-alt" data-k="text.alt" rows="2" placeholder="'+esc([S.text.title,S.text.sub].filter(Boolean).join('. '))+'">'+esc(S.text.alt)+'</textarea>','Leeg laten gebruikt titel en toelichting. De cijfers gaan als verborgen tabel mee in de online kaart.');
+}
+function paneAnim(){
+  const a=S.anim, st=S.type==='street', TL=RK.timeline(S), cams=[['none','Geen camerabeweging'],['nl','Inzoomen vanaf heel Nederland'],['ov','Inzoomen vanaf Overijssel']].concat(st?[['out','Inzoomen vanaf iets verder weg']]:[]);
+  let h='<h2>Animatie</h2><p class="lead">Laat de kaart zichzelf opbouwen: de camera zoomt in, kleuren lopen vol, routes tekenen zich en symbolen verschijnen één voor één.</p>'+tog('anim.on','Animatie aan','Uit: de kaart blijft een stilstaand beeld',1);
+  if(!a.on) return h+'<div class="note">Zet de animatie aan om hem te bekijken. Je publiceert hem daarna als interactieve kaart of als MP4.</div>';
+  const seg2=[]; if(TL){ const add=(l,c,w)=>{ if(w&&w[1]>w[0]+0.01) seg2.push([l,c,w[1]-w[0]]); }; add('Camera','#131720',TL.cam); add('Kleuren','#8F00FF',TL.areas); const sw=Object.values(TL.sh); if(sw.length) add('Routes en vormen','#FF6813',[sw[0][0],sw[sw.length-1][1]]); const mw=Object.values(TL.mk); if(mw.length) add('Symbolen','#1361FF',[mw[0][0],mw[mw.length-1][1]]); }
+  const used=seg2.reduce((x,y)=>x+y[2],0), rest=Math.max(0,a.dur-used);
+  h+='<div class="scrub"><button type="button" class="icon solid" data-act="play"></button><input type="range" id="scrub" min="0" max="'+a.dur+'" step="0.05" value="0" aria-label="Tijdstip in de animatie"><output id="scrubT">0,0 s</output></div>'+
+    '<h3>Tijdlijn</h3>'+(seg2.length?'<div class="tl">'+seg2.map(s=>'<i style="flex:'+s[2].toFixed(2)+';background:'+s[1]+'" title="'+s[0]+'">'+(s[2]>=1?s[2].toFixed(1).replace('.',',')+' s':'')+'</i>').join('')+'<i style="flex:'+rest.toFixed(2)+';background:transparent;color:var(--mute)">eindbeeld</i></div><div class="tlk">'+seg2.map(s=>'<span style="--c:'+s[1]+'">'+s[0]+'</span>').join('')+'</div>':'<div class="note warn">Er beweegt nog niets. Kies een camerabeweging of zet bij stap 3 symbolen, routes of cijfers op de kaart.</div>')+
+    field('Camera', sel('anim.cam', cams, ' data-re'))+
+    tog('anim.build','Elementen één voor één opbouwen','Uit: alles staat er meteen en alleen de camera beweegt',1)+
+    '<div class="f"><span class="fl">Beweging van symbolen</span>'+seg('anim.motion',[['pop','Opspringen'],['drop','Vallen'],['fade','Vervagen']])+'</div>'+
+    '<div class="f"><span class="fl">Totale duur</span>'+seg('anim.dur',[[6,'6 s'],[8,'8 s'],[10,'10 s'],[12,'12 s'],[15,'15 s']])+'</div>'+
+    '<span class="fh" style="margin:-6px 0 10px">De duur geldt voor de video: daarin blijft het eindbeeld staan tot de tijd om is. De kaart zelf stopt zodra de beweging klaar is.</span>'+tog('anim.loop','Herhalen','Uit: de animatie speelt één keer en stopt op het eindbeeld')+
+    '<div class="note">De volgorde van routes, vormen en symbolen is die van je lijsten bij stap 3. Met Omhoog en Omlaag verander je die. Windmolens draaien en pulsen kloppen door zolang de animatie loopt.</div>';
+  return h;
+}
+function qa(){
+  const loc=S.type==='locator'||S.type==='street', fs=loc?[]:buildPack(S).focus, n=fs.filter(f=>S.data.rows[f.c] && String(S.data.rows[f.c].r||'').trim()!=='').length, rows=[];
+  rows.push(['Titel', S.text.title.trim()?['ok','In orde']:['bad','Ontbreekt']]);
+  if(!loc){ rows.push(['Bronvermelding', S.text.source.trim() && !/voorbeeld/i.test(S.text.source)?['ok','In orde']:S.text.source.trim()?['warn','Voorbeelddata']:['bad','Ontbreekt']]); rows.push(['Gegevens', n===fs.length?['ok',n+' van '+fs.length]:n?['warn',n+' van '+fs.length+' ingevuld']:['bad','Geen cijfers']]); }
+  else rows.push(['Locaties en vormen', S.markers.length||S.hl.codes.length||S.shapes.length?['ok',(S.markers.length+S.shapes.length)+' op de kaart']:['warn','Nog leeg']]);
+  if(S.type==='street') rows.push(['Kaartdata', ['ok','© OpenStreetMap, staat in de voet']]);
+  if(S.show.roads && S.type!=='street') rows.push(['Snelwegen', ['warn','Indicatief']]);
+  const fix={'Titel':TEKST,'Bronvermelding':TEKST,'Gegevens':DATA,'Locaties en vormen':DATA};
+  return '<div class="qas">'+rows.map(r=>'<div class="qa"><span class="st '+r[1][0]+'">'+ui(r[1][0]==='ok'?'check':'alert')+'</span><span><b>'+r[0]+'</b><small>'+r[1][1]+'</small></span>'+(r[1][0]!=='ok'&&fix[r[0]]!=null?'<button type="button" class="link" data-act="goto" data-v="'+fix[r[0]]+'">Aanvullen</button>':'')+'</div>').join('')+'</div>';
+}
+const ratio=k=>{ const f=FORMATS[k], m=26; return '<i class="rt" style="width:'+Math.round(f.lw>=f.lh?m:m*f.lw/f.lh)+'px;height:'+Math.round(f.lh>=f.lw?m:m*f.lh/f.lw)+'px"></i>'; };
+const dlb=(act,v,lead,title,sub,icon)=>'<button type="button" class="dlb" data-act="'+act+'"'+(v?' data-v="'+v+'"':'')+'>'+(UI[lead]?'<span class="lead-ic">'+ui(lead)+'</span>':lead)+'<span><b>'+title+'</b><span>'+sub+'</span></span>'+ui(icon||'download')+'</button>';
+function panePub(){
+  const K=['f169','f45','f11','f916'], clr=!!RK.themeOf(S).clear; let h='<h2>Publiceren</h2><p class="lead">Download een beeld, een video of zet de interactieve kaart in je artikel.</p>'+qa()+tabBar('pubTab',pubTab,[['beeld','Beeld'],['video','Video'],['inter','Interactief'],['delen','Delen']]);
+  if(pubTab==='beeld') h+='<div class="dl">'+K.map(k=>dlb('png',k,ratio(k),FORMATS[k].name,'PNG, '+FORMATS[k].dim+' px'+(clr?', transparant':''))).join('')+dlb('svg','','vector','Vectorbestand voor video of print','SVG in het formaat dat je boven de kaart hebt gekozen')+'</div>';
+  else if(pubTab==='video'){
+    if(!S.anim.on) return h+empty('play','De animatie staat uit','Zet hem aan bij stap 5. Daarna maak je hier een MP4.')+'<button type="button" class="btn blue" data-act="goto" data-v="'+ANIM+'">Naar Animatie</button>';
+    const seq=clr&&vidOut==='seq', nseq=seq?seqCount(S):0;
+    if(clr) h+='<div class="f"><span class="fl">Bestand</span><div class="seg">'+[['seq','PNG-beelden'],['mp4','MP4 met keykleur']].map(o=>'<button type="button" data-act="vidOut" data-v="'+o[0]+'" class="'+(vidOut===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div><span class="fh">'+(seq?'Echt doorzichtig, dus keyen is niet nodig. Je krijgt een zip met losse beelden, 25 per seconde. Importeer ze in je montageprogramma als beeldreeks (image sequence). Het laatste beeld is het eindbeeld: zet dat stil zolang je wilt.':'Een MP4 kan niet doorzichtig zijn. De achtergrond krijgt daarom een egale kleur die je in de montage wegkeyt, 25 beelden per seconde. Dunne lijnen en kleine letters worden bij het keyen minder scherp: kies PNG-beelden als dat telt.')+'</span></div>'+
+      (seq?'':'<div class="f"><span class="fl">Keykleur</span><div class="seg">'+Object.keys(KEYS).map(o=>'<button type="button" data-act="vidKey" data-v="'+o+'" class="'+(vidKey===o?'on':'')+'"><i class="kk" style="background:'+KEYS[o][0]+'"></i>'+KEYS[o][1]+'</button>').join('')+'</div><span class="fh">Gebruik magenta als er groen in je kaart zit.</span></div>');
+    h+='<div class="f"><span class="fl">Kwaliteit</span><div class="seg">'+[[1080,'Scherp, 1080p'],[720,'Licht, 720p']].map(o=>'<button type="button" data-act="vidQ" data-v="'+o[0]+'" class="'+(vidQ===o[0]?'on':'')+'">'+o[1]+'</button>').join('')+'</div></div><div class="dl">'+K.map(k=>{ const f=FORMATS[k], m=Math.min(f.lw,f.lh), w=vidQ===720?Math.round(f.lw*720/m):Math.round(f.lw*f.px), hh=vidQ===720?Math.round(f.lh*720/m):Math.round(f.lh*f.px); return seq?dlb('seq',k,ratio(k),f.name,nseq+' PNG-beelden, '+w+' × '+hh+' px'):dlb('mp4',k,ratio(k),f.name,'MP4, '+w+' × '+hh+' px, '+S.anim.dur+' s'); }).join('')+'</div>'+
+      (clr?'':'<h3>In een artikel zetten</h3><textarea class="code" id="codeVideo" readonly aria-label="Code voor video">&lt;video src="https://JOUW-ADRES/'+slug(S.name||S.text.title)+'.mp4" autoplay muted'+(S.anim.loop===true?' loop':'')+' playsinline style="width:100%;height:auto"&gt;&lt;/video&gt;</textarea><span class="fh" style="margin-bottom:10px">Met deze code speelt de video vanzelf af, zonder geluid.</span><button type="button" class="btn sm" data-act="copy" data-v="codeVideo">'+ui('copy')+'Kopieer videocode</button><div class="note" style="margin-top:16px">Het lichtst is de interactieve kaart: die speelt dezelfde animatie haarscherp af, zonder videobestand.</div>');
+  }
+  else if(pubTab==='inter') h+=(S.type==='street'?'<div class="note warn" style="margin-top:0">De interactieve straatkaart haalt de ondergrond live op bij OpenFreeMap en de kaartsoftware bij unpkg. Dat zijn gratis externe diensten zonder garantie, en de browser van de lezer maakt er verbinding mee. Het gedownloade beeld werkt altijd.</div>':'')+
+    (clr?'<div class="note" style="margin-top:0">De kaart is doorzichtig: de achtergrond van je pagina is erdoorheen te zien. Kies bij stap 4 letters die daarop leesbaar zijn.</div>':'')+
+    '<h3 class="first">Alles in één embedcode</h3><p class="fh" style="margin:-4px 0 12px">Geen upload nodig: de hele kaart zit in de code. Plak hem in een HTML-blok van het CMS. <span id="embedSize"></span></p><button type="button" class="btn blue" data-act="copyFull">Kopieer embedcode</button>'+
+    '<h3>Als bestand op je eigen server</h3><div class="dl">'+dlb('html','','file','HTML-bestand','Eén los bestand dat zich aan elk scherm aanpast')+'</div><div style="height:16px"></div>'+
+    field('Adres waar het bestand staat','<input type="url" id="embedUrl" placeholder="https://www.oost.nl/kaarten/'+slug(S.name||S.text.title)+'.html" value="'+esc(panePub.url||'')+'">')+
+    '<textarea class="code" id="codeIframe" readonly aria-label="Embedcode met iframe"></textarea><button type="button" class="btn sm" data-act="copy" data-v="codeIframe" style="margin-top:10px">'+ui('copy')+'Kopieer iframe-code</button>';
+  else h+='<p class="fh" style="margin:0 0 14px">Met een projectbestand werkt een collega verder aan dezelfde kaart. Mijn kaarten staan alleen in jouw browser.</p><div class="dl">'+dlb('project','','file','Projectbestand downloaden','Bewaren, of doorsturen naar een collega')+dlb('openProject','','folder','Projectbestand openen','Kies een .json-bestand','upload')+(BUNDLE?'':dlb('standalone','','desktop','Kaartenmaker als los bestand','Voor je eigen computer of intranet. Nodig voor straat- en routekaarten.'))+'</div>';
+  return h;
+}
+/* na het verversen van het paneel blijft de toetsenbordfocus op hetzelfde onderdeel */
+function focusKey(){ const a=document.activeElement; if(!a||a===document.body) return null; if(a.id) return '#'+CSS.escape(a.id); let q=''; for(const k of ['data-step','data-set','data-mset','data-sset','data-cat','data-act','data-mk','data-sk','data-v']) if(a.hasAttribute(k)) q+='['+k+'="'+CSS.escape(a.getAttribute(k))+'"]'; return q?a.tagName.toLowerCase()+q:null; }
+function refocus(q){ const el=q&&document.querySelector(q); if(el&&el!==document.activeElement) el.focus({preventScroll:true}); }
+/* een net gekozen marker of vorm in beeld schuiven */
+function revealSel(){ const el=$('#pane .mk.sel'), p=$('#pane'); if(!el||p.scrollHeight<=p.clientHeight) return; const r=el.getBoundingClientRect(), q=p.getBoundingClientRect(); if(r.top<q.top+8||r.height>q.height-20) p.scrollTop+=r.top-q.top-14; else if(r.bottom>q.bottom-8) p.scrollTop+=r.bottom-q.bottom+14; }
+function renderPane(){
+  const pane=$('#pane'), st=pane.scrollTop;
+  const key=$('.rail').contains(document.activeElement)||pane.contains(document.activeElement)?focusKey():null, label=i=>i===DATA&&S.type==='locator'?'Locaties':STEPS[i];
+  tips.hide();
+  $('#steps').innerHTML=STEPS.map((s,i)=>'<button type="button" class="'+(i===step?'on':i<step?'past':'')+'" data-step="'+i+'"'+(i===step?' aria-current="step"':'')+'><i><span>'+(i+1)+'</span></i><b>'+label(i)+'</b></button>').join('');
+  if(step!==ANIM && inst && inst.setTime && !(play&&play.playing())) inst.setTime(null);
+  pane.innerHTML=[paneKaart,paneTekst,paneData,paneStijl,paneAnim,panePub][step]();
+  pane.scrollTop=renderPane.last===step?st:0; renderPane.last=step;
+  pane.querySelectorAll('.seg button,.swb,.card,.theme,.rampb,.icb,.tabs button,.toolb').forEach(b=>b.setAttribute('aria-pressed',b.classList.contains('on')));
+  $('#btnPrev').style.visibility=step===0?'hidden':'visible'; const nx=$('#btnNext'); nx.style.visibility=step===LAST?'hidden':'visible'; if(step<LAST) nx.textContent='Verder naar '+label(step+1);
+  if(step===LAST) updEmbed(); if(step===ANIM) playUI(!!(play&&play.playing()));
+  const cur=step+':'+(selMarker||selShape||''); if(cur!==seen){ seen=cur; if(step===DATA) revealSel(); }
+  refocus(key);
+}
+function iframeCode(src, h){ const id=S.id, t=esc(S.text.title||S.name||'Kaart van RTV Oost');
+  return '<iframe title="'+t+'" data-rtvoost-kaart="'+id+'" '+src+' style="width:100%;border:0;display:block" height="'+h+'" loading="lazy"></iframe>\n<script>window.addEventListener("message",function(e){var d=e.data;if(d&&d.rtvOostKaart&&d.id==="'+id+'"){var f=document.querySelector(\'iframe[data-rtvoost-kaart="'+id+'"]\');if(f&&f.contentWindow===e.source)f.style.height=d.h+"px"}});<\/script>'; }
+function embedH(){ return S.type==='street' ? RK.compose(S,{focus:[]},700,null,{slot:true,logo:LOGO}).h : RK.compose(S,buildPack(S),700,null,{logo:LOGO}).h; }
+function updEmbed(){ const u=$('#embedUrl'); if(!u) return; panePub.url=u.value.trim(); $('#codeIframe').value=iframeCode('src="'+esc(panePub.url||'https://JOUW-ADRES/'+slug(S.name||S.text.title)+'.html')+'"', embedH()); $('#embedSize').textContent='Omvang ongeveer '+Math.round(exportHTML().length*1.05/1024)+' kB.'; }
+
+/* ---------- export ---------- */
+function rtLite(){ const used={info:RK.ICONS.info}; S.markers.forEach(m=>{ if(m.style==='icon'&&RK.ICONS[m.icon]) used[m.icon]=RK.ICONS[m.icon]; }); return RTSRC.replace(/\/\*ICONS\*\/[\s\S]*?\/\*END-ICONS\*\//, ()=>'var ICON_GROUPS=[],ICONS='+JSON.stringify(used)+';'); }
+function exportCfg(){ const c=JSON.parse(JSON.stringify(S)), keep={}; c.markers.forEach(m=>{ if(m.style==='icon'&&c.icons&&c.icons[m.icon]) keep[m.icon]=c.icons[m.icon]; }); c.icons=keep; delete c.mdef; return c; }
+function exportHTML(){
+  const T=RK.themeOf(S), logo={}, bg=T.clear?'transparent':T.bg; logo[T.logo]=LOGO[T.logo];
+  if(S.type==='street') return '<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(S.text.title||S.name||'Kaart van RTV Oost')+'</title><meta name="generator" content="RTV Oost Kaartenmaker"><style>'+fontsCss()+'html,body{margin:0;background:'+bg+'}#kaart{max-width:1000px;margin:0 auto}</style></head><body><div id="kaart"></div><script src="'+RKS.CONF.lib+'"><\/script><script>'+rtLite()+'<\/script><script>'+STSRC+'<\/script><script>RTVKaart.street.mount(document.getElementById("kaart"),'+json(exportCfg())+',{embed:true,logo:'+json(logo)+'});<\/script></body></html>';
+  const pack=buildPack(S,1.6);
+  return '<!DOCTYPE html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(S.text.title||S.name||'Kaart van RTV Oost')+'</title><meta name="generator" content="RTV Oost Kaartenmaker"><style>'+fontsCss()+'html,body{margin:0;background:'+bg+'}#kaart{max-width:1000px;margin:0 auto}</style></head><body><div id="kaart"></div><script>'+rtLite()+'<\/script><script>RTVKaart.mount(document.getElementById("kaart"),'+json(exportCfg())+','+json(pack)+',{autoplay:true,logo:'+json(logo)+'});<\/script></body></html>';
+}
+async function staticSVG(k){ const f=FORMATS[k]; if(S.type==='street'){ if(stState!=='ok') throw new Error('offline'); return RKS.snapshot(S,f.lw,f.lh,{px:f.px,logo:LOGO,fontsCss:fontsCss()}); } return RK.compose(S,buildPack(S),f.lw,f.lh,{px:f.px,logo:LOGO,fontsCss:fontsCss()}).svg; }
+async function renderPNG(k){
+  const f=FORMATS[k], url=URL.createObjectURL(new Blob([await staticSVG(k)],{type:'image/svg+xml'})), img=new Image();
+  try{ await new Promise((ok,no)=>{ img.onload=ok; img.onerror=()=>no(new Error('svg')); img.src=url; }); if(img.decode) await img.decode().catch(()=>{});
+    const c=document.createElement('canvas'); c.width=Math.round(f.lw*f.px); c.height=Math.round(f.lh*f.px); const x=c.getContext('2d');
+    x.drawImage(img,0,0,c.width,c.height); await new Promise(r=>setTimeout(r,80)); x.clearRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height);
+    return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('png')),'image/png'));
+  } finally { URL.revokeObjectURL(url); }
+}
+async function saveFile(name, data){
+  if(downloads){ try{ await downloads.save({filename:name, data}); toast('Gedownload: '+name); }catch(e){ if(e&&e.code==='declined') return; toast('Downloaden lukte niet'+(e&&e.code?' ('+e.code+')':'')+'. Probeer het opnieuw.'); } return; }
+  try{ const b=data instanceof Blob?data:new Blob([data]), a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast('Gedownload: '+name); }catch(e){ toast('Downloaden wordt hier niet ondersteund.'); }
+}
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Gekopieerd naar het klembord'); }catch(e){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(er){} ta.remove(); toast(ok?'Gekopieerd naar het klembord':'Kopiëren lukte niet. Selecteer de code en kopieer handmatig.'); } }
+const fname = () => slug(S.name||S.text.title);
+function loadMuxer(){ return window.Mp4Muxer ? Promise.resolve() : new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js'; s.onload=()=>window.Mp4Muxer?ok():no({code:'lib'}); s.onerror=()=>no({code:'lib'}); document.head.appendChild(s); }); }
+/* tekent de kaart op tijdstip t op een canvas. key = keykleur achter een transparante kaart, zonder key blijft de achtergrond doorzichtig */
+async function videoSource(cfg, f, px, key){
+  if(cfg.type==='street'){ if(stState!=='ok') throw {code:'offline'}; return RKS.frames(cfg,f.lw,f.lh,{px,key,logo:LOGO,fontsCss:fontsCss()}); }
+  const pack=buildPack(cfg), fc=fontsCss();
+  return { async draw(c,t){ const W=c.canvas.width, H=c.canvas.height, img=await RK.svgImage(RK.compose(cfg,pack,f.lw,f.lh,{px,solid:!!key,logo:LOGO,fontsCss:fc,t}).svg); if(key){ c.fillStyle=key; c.fillRect(0,0,W,H); } else c.clearRect(0,0,W,H); c.drawImage(img,0,0,W,H); }, dispose(){} };
+}
+const vidSize=(k,q)=>{ const f=FORMATS[k], px=q===720?720/Math.min(f.lw,f.lh):f.px; return {f, px, W:Math.round(f.lw*px/2)*2, H:Math.round(f.lh*px/2)*2}; };
+const moves=cfg=>cfg.markers.some(m=>!m.hidden&&(m.style==='pulse'||(m.style==='icon'&&(RK.ICONS[m.icon]||{}).spin)));
+async function makeVideo(k, q, onProgress){
+  if(!window.VideoEncoder || !window.VideoFrame) throw {code:'nocodec'};
+  await loadMuxer();
+  const {f,px,W,H}=vidSize(k,q), clr=!!RK.themeOf(S).clear, key=clr?KEYS[vidKey][0]:null, fps=clr?25:30, cfg=JSON.parse(JSON.stringify(S)), D=Math.max(3,+cfg.anim.dur||8), N=Math.round(D*fps);
+  let conf=null; for(const c of ['avc1.64002A','avc1.640028','avc1.4D0028','avc1.42E028']){ const t={codec:c,width:W,height:H,bitrate:(q===720?1.3e6:2.6e6)*(S.type==='street'?2.4:1)*(clr?4:1),framerate:fps}; try{ if((await VideoEncoder.isConfigSupported(t)).supported){ conf=t; break; } }catch(e){} }
+  if(!conf) throw {code:'nocodec'};
+  const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H; const ctx=canvas.getContext('2d'), TL=RK.timeline(cfg), cont=moves(cfg);
+  const src=await videoSource(cfg,f,px,key);
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(), video:{codec:'avc',width:W,height:H,frameRate:fps}, fastStart:'in-memory'});
+  let err=null; const enc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta), error:e=>{ err=e; }}); enc.configure(conf);
+  try{
+    for(let i=0;i<N;i++){ if(vidCancel) throw {code:'cancel'}; if(err) throw err; const t=i/fps;
+      if(i===0 || cont || t<=TL.end+0.6) await src.draw(ctx,t);
+      const vf=new VideoFrame(canvas,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)}); enc.encode(vf,{keyFrame:i%(fps*2)===0}); vf.close();
+      while(enc.encodeQueueSize>4) await new Promise(r=>setTimeout(r,4)); onProgress((i+1)/N); if(i%5===0) await new Promise(r=>setTimeout(r,0)); }
+    await enc.flush(); if(err) throw err; muxer.finalize();
+  } finally { src.dispose(); try{ enc.close(); }catch(e){} }
+  return new Blob([muxer.target.buffer],{type:'video/mp4'});
+}
+/* losse PNG-beelden met echte transparantie in een zip, 25 per seconde. De reeks stopt op het eindbeeld */
+const CRCT=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function zipStore(){
+  const te=new TextEncoder(), parts=[], cen=[]; let off=0, n=0; const now=new Date(), dt=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate(), tm=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  const head=(central,crc,size,nl,at)=>{ const b=new DataView(new ArrayBuffer(central?46:30)), o=central?2:0; b.setUint32(0,central?0x02014b50:0x04034b50,true); if(central) b.setUint16(4,20,true); b.setUint16(4+o,20,true); b.setUint16(6+o,0x0800,true); b.setUint16(10+o,tm,true); b.setUint16(12+o,dt,true); b.setUint32(14+o,crc,true); b.setUint32(18+o,size,true); b.setUint32(22+o,size,true); b.setUint16(26+o,nl,true); if(central) b.setUint32(42,at,true); return b.buffer; };
+  return { async add(name,blob){ const u=new Uint8Array(await blob.arrayBuffer()), nm=te.encode(name); let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRCT[(c^u[i])&255]^(c>>>8); c=(c^0xFFFFFFFF)>>>0; parts.push(head(0,c,u.length,nm.length),nm,blob); cen.push(head(1,c,u.length,nm.length,off),nm); off+=30+nm.length+u.length; n++; },
+    done(){ let cs=0; cen.forEach(p=>cs+=p.byteLength); const e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,n,true); e.setUint16(10,n,true); e.setUint32(12,cs,true); e.setUint32(16,off,true); return new Blob(parts.concat(cen,[e.buffer]),{type:'application/zip'}); } };
+}
+const seqCount=cfg=>{ const D=Math.max(3,+cfg.anim.dur||8), TL=RK.timeline(cfg); return Math.max(1,moves(cfg)||!TL?Math.round(D*25):Math.min(Math.round(D*25),Math.ceil((TL.end+0.2)*25)+1)); };
+async function makeFrames(k, q, onProgress){
+  const {f,px,W,H}=vidSize(k,q), cfg=JSON.parse(JSON.stringify(S)), N=seqCount(cfg), canvas=document.createElement('canvas'), zip=zipStore(), name=fname()+'-'+FORMATS[k].file; canvas.width=W; canvas.height=H; const ctx=canvas.getContext('2d'), src=await videoSource(cfg,f,px,null);
+  try{ for(let i=0;i<N;i++){ if(vidCancel) throw {code:'cancel'}; await src.draw(ctx,i/25); const b=await new Promise((ok,no)=>canvas.toBlob(x=>x?ok(x):no(new Error('png')),'image/png')); await zip.add(name+'_'+String(i+1).padStart(4,'0')+'.png',b); onProgress((i+1)/N); if(i%3===0) await new Promise(r=>setTimeout(r,0)); } }
+  finally{ src.dispose(); }
+  return zip.done();
+}
+async function exportVideo(k, seq){
+  if(play) play.stop(); vidCancel=false;
+  $('#dialog').innerHTML='<div class="dialog-head"><div><h2>'+(seq?'PNG-beelden maken':'Video maken')+'</h2><p class="lead">Elk beeld wordt apart getekend, zodat het resultaat scherp en vloeiend is. Laat dit venster open staan.</p></div></div><div class="prog"><i id="vidBar"></i></div><div style="display:flex;justify-content:space-between;align-items:center"><span id="vidPct" style="font-weight:600">0%</span><button class="btn sm" id="vidStop">Annuleren</button></div>';
+  openModal(); $('#vidStop').onclick=()=>{ vidCancel=true; };
+  try{ const blob=await (seq?makeFrames:makeVideo)(k, vidQ, p=>{ const b=$('#vidBar'); if(b){ b.style.width=(p*100).toFixed(1)+'%'; $('#vidPct').textContent=Math.round(p*100)+'%'; } }); closeModal(); await saveFile(fname()+'-'+FORMATS[k].file+(seq?'-png-reeks.zip':'.mp4'), blob); toast((seq?'PNG-beelden klaar: ':'Video klaar: ')+(blob.size/1048576).toFixed(1).replace('.',',')+' MB'); }
+  catch(e){ closeModal(); const c=e&&e.code; toast(c==='cancel'?'Video maken is gestopt.':c==='nocodec'?'Deze browser kan geen MP4 maken. Gebruik Chrome, Edge of Safari.':c==='offline'?'Een video van de straatkaart maken kan alleen in de losse Kaartenmaker.':c==='lib'?'De videosoftware kon niet worden geladen. Controleer de internetverbinding.':'De video kon niet worden gemaakt. Probeer het opnieuw.'); }
+}
+const hav=(a,b)=>{ const R=6371000, r=Math.PI/180, dy=(b[1]-a[1])*r, dx=(b[0]-a[0])*r, q=Math.sin(dy/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dx/2)**2; return 2*R*Math.asin(Math.sqrt(q)); };
+function importGeo(text){
+  const feats=[], add=(kind,pts,nm)=>{ pts=(pts||[]).filter(p=>p&&isFinite(p[0])&&isFinite(p[1])).map(p=>[+(+p[0]).toFixed(5),+(+p[1]).toFixed(5)]); if(pts.length>=(kind==='pt'?1:kind==='line'?2:3)) feats.push({kind,pts,name:String(nm||'').trim()}); };
+  if(/^\s*[\[{]/.test(text)){ const nmOf=p=>p&&(p.name||p.naam||p.Name||p.title||p.titel)||'';
+    const walk=(g,nm)=>{ if(!g) return; switch(g.type){ case 'FeatureCollection': (g.features||[]).forEach(x=>walk(x)); break; case 'Feature': walk(g.geometry,nmOf(g.properties)); break; case 'GeometryCollection': (g.geometries||[]).forEach(x=>walk(x,nm)); break; case 'Point': add('pt',[g.coordinates],nm); break; case 'MultiPoint': g.coordinates.forEach(c=>add('pt',[c],nm)); break; case 'LineString': add('line',g.coordinates,nm); break; case 'MultiLineString': g.coordinates.forEach(c=>add('line',c,nm)); break; case 'Polygon': add('area',g.coordinates[0],nm); break; case 'MultiPolygon': g.coordinates.forEach(c=>add('area',c[0],nm)); break; } };
+    walk(JSON.parse(text)); }
+  else { const doc=new DOMParser().parseFromString(text,'application/xml'); if(doc.getElementsByTagName('parsererror').length) throw {code:'parse'};
+    const tx=(el,tag)=>{ const c=[...el.children].find(x=>x.localName===tag); return c?c.textContent.trim():''; }, all=(el,tag)=>[...el.getElementsByTagNameNS('*',tag)], ll=p=>[+p.getAttribute('lon'),+p.getAttribute('lat')];
+    if(all(doc,'gpx').length){ all(doc,'wpt').forEach(w=>add('pt',[ll(w)],tx(w,'name'))); all(doc,'trk').forEach(t=>add('line',all(t,'trkpt').map(ll),tx(t,'name'))); all(doc,'rte').forEach(t=>add('line',all(t,'rtept').map(ll),tx(t,'name'))); }
+    else { const co=el=>el?el.textContent.trim().split(/\s+/).map(s=>s.split(',').map(Number)):[];
+      all(doc,'Placemark').forEach(pm=>{ const nm=tx(pm,'name'); all(pm,'Point').forEach(p=>add('pt',co(all(p,'coordinates')[0]),nm)); all(pm,'LineString').forEach(p=>add('line',co(all(p,'coordinates')[0]),nm)); all(pm,'Polygon').forEach(p=>{ const ob=all(p,'outerBoundaryIs')[0]||p; add('area',co(all(ob,'coordinates')[0]),nm); }); }); } }
+  if(!feats.length) throw {code:'empty'};
+  if(feats.some(f=>f.pts.some(p=>Math.abs(p[0])>180||Math.abs(p[1])>90))) throw {code:'crs'};
+  const n={pt:0,line:0,area:0}, allPts=[];
+  feats.slice(0,400).forEach(f=>{ n[f.kind]++; f.pts.forEach(p=>allPts.push(p));
+    if(f.kind==='pt'){ addMarker(f.name||'Locatie',f.pts[0][0],f.pts[0][1]); return; }
+    let pts=f.pts, tol=0.00002; while(pts.length>1400&&tol<0.01){ pts=simplify(f.pts,tol); tol*=1.8; }
+    const s=addShape(f.kind==='line'?'route':'area',pts); s.name=f.name.slice(0,60);
+    if(f.kind==='line'){ s.imported=true; s.routed=true; s.way=[pts[0],pts[pts.length-1]]; s.dur=0; let d=0; for(let i=1;i<f.pts.length;i++) d+=hav(f.pts[i-1],f.pts[i]); s.dist=Math.round(d); } else s.label=s.name.slice(0,30); });
+  selMarker=null; commit({pane:1}); if(inst&&inst.fit&&S.type==='street') inst.fit(allPts);
+  toast('Geïmporteerd: '+[n.line&&n.line+' route'+(n.line>1?'s':''), n.area&&n.area+' gebied'+(n.area>1?'en':''), n.pt&&n.pt+' punt'+(n.pt>1?'en':'')].filter(Boolean).join(', '));
+}
+function bulkAdd(txt){
+  let ok=0; const miss=[];
+  txt.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).forEach(line=>{ const parts=line.split(/\t|;/).map(s=>s.trim()).filter(Boolean), nums=[], names=[];
+    (parts.length>1?parts:line.split(/\s*,\s*|\s+(?=-?\d)/)).forEach(p=>{ const v=parseFloat(p.replace(',','.')); if(/^-?\d{1,3}([.,]\d+)?$/.test(p)&&isFinite(v)) nums.push(v); else names.push(p); });
+    let lon=null, lat=null; if(nums.length>=2){ const a=nums[0], b=nums[1]; if(a>49&&a<55&&b>2&&b<9){ lat=a; lon=b; } else if(b>49&&b<55&&a>2&&a<9){ lat=b; lon=a; } }
+    let name=parts.length>1?names.join(' '):nums.length>=2?'':line;
+    if(lon==null){ const k=norm(name||line), p=GEO.places.find(x=>(x._n||(x._n=norm(x[0])))===k); if(p){ lon=p[1]; lat=p[2]; name=p[0]; } }
+    if(lon==null){ miss.push(line.slice(0,24)); return; } addMarker(name||'Locatie '+(S.markers.length+1),lon,lat); ok++; });
+  if(ok){ paneData.bulk=false; commit({pane:1}); } toast(ok+' locatie'+(ok===1?'':'s')+' toegevoegd'+(miss.length?'. Niet herkend: '+miss.slice(0,3).join(', ')+(miss.length>3?' en '+(miss.length-3)+' andere':''):''));
+}
+async function downloadStandalone(){ try{ const r=await fetch('kaartenmaker.txt'); if(!r.ok) throw 0; await saveFile('rtv-oost-kaartenmaker.html', await r.blob()); }catch(e){ toast('Het bestand kon niet worden opgehaald. Vraag het aan in de chat.'); } }
+
+/* ---------- gegevens plakken ---------- */
+/* ---------- cijfers inladen uit Excel, CSV of het klembord ---------- */
+const colName=i=>{ let s=''; i++; while(i>0){ s=String.fromCharCode(65+(i-1)%26)+s; i=Math.floor((i-1)/26); } return s; };
+const cellStr=c=>c==null?'':String(c).trim();
+const keyOf=(s,base)=>{ let n=String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/^gemeente\s+/,''); if(base) n=n.replace(/\(.*?\)/g,''); n=n.replace(/[^a-z0-9]/g,''); return IALIAS[n]||n; };
+const IALIAS={friesland:'fryslan', denhaag:'sgravenhage', denbosch:'shertogenbosch', hengeloov:'hengeloo', hengelooverijssel:'hengeloo', zuidwestfriesland:'sudwestfryslan', noordoostfriesland:'noardeastfryslan'};
+/* index van gebiedsnamen: de volledige naam, de code en de naam zonder toevoeging tussen haakjes als die uniek is */
+function areaIdx(fs){ const idx={}, base={}; fs.forEach(f=>{ idx[keyOf(f.n)]=f.c; idx[f.c.toLowerCase()]=f.c; const b=keyOf(f.n,1); base[b]=base[b]?'-':f.c; }); Object.keys(base).forEach(b=>{ if(base[b]!=='-' && !idx[b]) idx[b]=base[b]; }); return idx; }
+const lookup=(idx,s)=>{ if(s==null||s==='') return null; const k=keyOf(s); return idx[k]||idx[keyOf(s,1)]||null; };
+let ALLIDX=null; const allIdx=()=>ALLIDX||(ALLIDX=areaIdx(GEO.gem.concat(GEO.prov)));
+const NUMRE=/^-?(\d[\d.,]*|[.,]\d+)$/, numClean=s=>String(s).replace(/[\s  %€+]/g,''), isNumStr=s=>NUMRE.test(numClean(s));
+
+function decodeText(buf){ const u=new Uint8Array(buf); if(u[0]===0xFF&&u[1]===0xFE) return new TextDecoder('utf-16le').decode(u); if(u[0]===0xFE&&u[1]===0xFF) return new TextDecoder('utf-16be').decode(u); try{ return new TextDecoder('utf-8',{fatal:true}).decode(u); }catch(e){ return new TextDecoder('windows-1252').decode(u); } }
+/* tekst naar tabel: herkent het scheidingsteken en leest velden tussen aanhalingstekens goed, ook met een komma erin */
+function textTable(txt){
+  txt=String(txt).replace(/^﻿/,''); let delim=null; const sm=txt.match(/^sep=(.)\r?\n/i); if(sm){ delim=sm[1]; txt=txt.slice(sm[0].length); }
+  const lines=txt.split(/\r\n|\n|\r/).filter(l=>l.trim()!==''); if(!lines.length) return {rows:[], delim:''};
+  if(!delim){
+    const sample=lines.slice(0,40), cnt=(l,d)=>{ let n=0,q=false; for(const ch of l){ if(ch==='"') q=!q; else if(ch===d&&!q) n++; } return n; };
+    const sc=['\t',';','|',','].map(d=>({d, nz:sample.filter(l=>cnt(l,d)>0).length})), strong=sc.filter(s=>s.d!==','&&s.nz>=sample.length*0.6).sort((a,b)=>b.nz-a.nz)[0];
+    if(strong) delim=strong.d;
+    else {
+      /* losse tekst zonder scheidingsteken: "Zwolle 12,5" of "Hof van Twente: 12,5" */
+      const re=/^(.+?)\s*[:\s]\s*(-?[\d.,]+\s*%?)$/, hit=lines.map(l=>{ if(l.indexOf('"')>-1) return null; const m=l.match(re); if(!m) return null; const nm=m[1].replace(/[\s,:;]+$/,''); return !nm||nm.indexOf(',')>-1?null:[nm,m[2].trim()]; }), n=hit.filter(Boolean).length;
+      if(n && (n>=lines.length*0.8 || n>=lines.length-1)) return {rows:lines.map((l,i)=>hit[i]||[l.trim()]), delim:' '};
+      delim=sc[3].nz?',':'\t';
+    }
+  }
+  const rows=[]; let row=[], cur='', q=false, wasQ=false;
+  for(let i=0;i<txt.length;i++){ const ch=txt[i];
+    if(q){ if(ch==='"'){ if(txt[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"' && cur.trim()===''){ q=true; wasQ=true; cur=''; }
+    else if(ch===delim){ row.push(cur); cur=''; }
+    else if(ch==='\n'||ch==='\r'){ if(ch==='\r'&&txt[i+1]==='\n') i++; row.push(cur); cur=''; rows.push(row); row=[]; }
+    else cur+=ch; }
+  if(cur!==''||row.length){ row.push(cur); rows.push(row); }
+  let out=rows.map(r=>r.map(c=>c.trim())).filter(r=>r.some(c=>c!==''));
+  /* komma als scheidingsteken en ook als decimaalteken, zonder aanhalingstekens: "Dalfsen,1,6" */
+  if(delim===',' && !wasQ && out.length){
+    const isInt=s=>/^-?\d+$/.test(s), isDig=s=>/^\d+$/.test(s), k=out[0].length, head=!out[0].some(isNumStr), rest=head?out.slice(1):out;
+    const merge=r=>{ for(let i=1;i<r.length-1;i++) if(isInt(r[i])&&isDig(r[i+1])){ const c=r.slice(); c.splice(i,2,r[i]+','+r[i+1]); return c; } return r; };
+    if(head && rest.length && rest.filter(r=>r.length===k+1).length>=rest.length*0.8) out=[out[0]].concat(rest.map(r=>r.length===k+1?merge(r):r));
+    else if(!head && out.every(r=>r.length===3&&isInt(r[1])&&isDig(r[2])&&r[2].length<=2)) out=out.map(merge);
+  }
+  return {rows:out, delim};
+}
+/* Excel (.xlsx) lezen zonder hulpbibliotheek: het bestand is een zip met xml */
+async function unzip(buf){
+  const dv=new DataView(buf), u8=new Uint8Array(buf), td=new TextDecoder(); let e=buf.byteLength-22; const lo=Math.max(0,buf.byteLength-65558);
+  for(; e>=lo && dv.getUint32(e,true)!==0x06054b50; e--); if(e<lo) throw new Error('zip');
+  const n=dv.getUint16(e+10,true), files={}; let p=dv.getUint32(e+16,true);
+  for(let i=0;i<n && p+46<=buf.byteLength && dv.getUint32(p,true)===0x02014b50;i++){ const nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true);
+    files[td.decode(u8.subarray(p+46,p+46+nl)).replace(/^\//,'').toLowerCase()]={m:dv.getUint16(p+10,true), cs:dv.getUint32(p+20,true), off:dv.getUint32(p+42,true)}; p+=46+nl+el+cl; }
+  return { has:n=>!!files[n.toLowerCase()], async text(name){ const f=files[name.toLowerCase()]; if(!f) return null; const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true), data=u8.subarray(st,st+f.cs);
+    if(f.m===0) return td.decode(data); if(f.m!==8) throw new Error('zip');
+    return new TextDecoder().decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); } };
+}
+/* celopmaak: hoeveel decimalen Excel toont en of het een percentage is */
+function xlFmt(id, custom){
+  const B={1:[0],2:[2],3:[0],4:[2],9:[0,1],10:[2,1],37:[0],38:[0],39:[2],40:[2]}; if(B[id]) return {d:B[id][0], pct:!!B[id][1]};
+  let c=custom[id]; if(!c) return null; c=c.split(';')[0].replace(/"[^"]*"/g,'').replace(/\[[^\]]*\]/g,'').replace(/\\./g,'').replace(/_./g,'').replace(/\*./g,'');
+  if(/general/i.test(c)) return null; if(!/[0#?]/.test(c)) return null; if(/[ymdhs]/i.test(c)) return null;
+  const m=c.match(/\.([0#?]+)/); return {d:m?(m[1].match(/0/g)||[]).length:0, pct:c.indexOf('%')>-1, free:!!(m&&!/0/.test(m[1]))};
+}
+async function readXlsx(buf){
+  if(typeof DecompressionStream==='undefined') throw new Error('nostream');
+  const z=await unzip(buf); if(!z.has('xl/workbook.xml')) throw new Error(z.has('content.xml')?'ods':'noxlsx');
+  const xml=async n=>{ const t=await z.text(n); return t==null?null:new DOMParser().parseFromString(t,'application/xml'); }, T=(d,n)=>Array.from(d.getElementsByTagNameNS('*',n));
+  const wb=await xml('xl/workbook.xml'), rels=await xml('xl/_rels/workbook.xml.rels'), rel={}; if(rels) T(rels,'Relationship').forEach(r=>rel[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const ss=await xml('xl/sharedStrings.xml'), strings=ss?T(ss,'si').map(si=>Array.from(si.childNodes).map(n=>n.localName==='t'?n.textContent:n.localName==='r'?T(n,'t').map(t=>t.textContent).join(''):'').join('')):[];
+  const st=await xml('xl/styles.xml'), custom={}, xfs=[]; if(st){ T(st,'numFmt').forEach(f=>custom[f.getAttribute('numFmtId')]=f.getAttribute('formatCode')||''); const cx=T(st,'cellXfs')[0]; if(cx) T(cx,'xf').forEach(x=>xfs.push(xlFmt(+x.getAttribute('numFmtId'),custom))); }
+  const sheets=[];
+  for(const [i,s] of T(wb,'sheet').entries()){
+    if(s.getAttribute('state')==='hidden'||s.getAttribute('state')==='veryHidden') continue;
+    const rid=s.getAttribute('r:id')||s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'); let path=rel[rid]||('worksheets/sheet'+(i+1)+'.xml'); path=path.replace(/^\/?xl\//,'').replace(/^\//,'');
+    const d=await xml('xl/'+path); if(!d) continue; const rows=[];
+    T(d,'row').forEach(r=>{ const out=[]; T(r,'c').forEach((c,ci)=>{ const ref=c.getAttribute('r'); let col=ci; if(ref){ col=0; for(const ch of ref.replace(/[^A-Za-z]/g,'').toUpperCase()) col=col*26+ch.charCodeAt(0)-64; col--; }
+        const t=c.getAttribute('t'), vE=T(c,'v')[0], v=vE?vE.textContent:''; let val='';
+        if(t==='s') val=strings[+v]||''; else if(t==='inlineStr') val=T(c,'t').map(x=>x.textContent).join(''); else if(t==='str') val=v; else if(t==='e') val=''; else if(t==='b') val=v==='1'?'ja':'nee';
+        else if(v!==''&&isFinite(+v)){ const f=xfs[+c.getAttribute('s')||0]||null; let x=+v; if(f&&f.pct) x*=100; val=(f&&!f.free?x.toFixed(Math.min(f.d,6)):String(+x.toPrecision(12))).replace('.',',')+(f&&f.pct?'%':''); if(/e/i.test(val)) val=String(x).replace('.',','); }
+        if(col<200) out[col]=String(val).trim(); });
+      for(let j=0;j<out.length;j++) if(out[j]==null) out[j]=''; if(out.some(c=>c!=='')) rows.push(out); });
+    if(rows.length) sheets.push({name:s.getAttribute('name')||('Blad '+(i+1)), rows});
+  }
+  if(!sheets.length) throw new Error('empty');
+  return sheets;
+}
+/* per kolom bepalen of de komma of de punt het decimaalteken is */
+function numInfo(vals, mode){
+  const nums=vals.map(numClean).filter(s=>NUMRE.test(s)); let dotE=0, comE=0, comT=0, com3=0, pct=0, eur=0;
+  vals.forEach(v=>{ if(/%\s*$/.test(v)) pct++; if(/€/.test(v)) eur++; });
+  nums.forEach(s=>{ const a=s.replace('-',''), c=a.split(',').length-1, d=a.split('.').length-1;
+    if(c&&d){ if(a.lastIndexOf(',')>a.lastIndexOf('.')) comE++; else dotE++; }
+    else if(d===1){ const q=a.split('.'); if(q[1].length!==3||q[0]===''||q[0]==='0'||q[0].length>3) dotE++; }
+    else if(c===1){ const q=a.split(','); if(q[1].length!==3||q[0]===''||q[0]==='0'||q[0].length>3) comE++; else com3++; }
+    else if(c>1) comT++; });
+  const dec=mode==='.'||mode===','?mode:comE?',':dotE||comT||com3>=3?'.':',', thou=dec===','?'.':',';
+  return { dec, pct:nums.length>0&&pct>=nums.length*0.8, eur:nums.length>0&&eur>=nums.length*0.8,
+    conv(v){ let s=numClean(v); if(!NUMRE.test(s)) return null; s=s.split(thou).join(''); if(s.split(dec).length>2) return null; if(dec==='.') s=s.replace('.',','); if(s[0]===','||s.slice(0,2)==='-,') s=s.replace(',','0,'); return /^-?\d+(,\d+)?$/.test(s)?s:null; } };
+}
+let IMP=null;
+function areaWord(){ const r=S.scope.region; return r==='nlprov'||r==='ovnl'?'provincies':r==='wijk'?'wijken':'gemeenten'; }
+function openImport(o){
+  if(S.type!=='choro'&&S.type!=='symbol'){ toast('Cijfers inladen kan bij een kleurenkaart of een symbolenkaart.'); return; }
+  IMP=Object.assign({si:0, decMode:'auto', clear:true, map:{}}, o);
+  if(IMP.sheets.length>1){ const idx=areaIdx(buildPack(S).focus); let best=-1; IMP.sheets.forEach((sh,i)=>{ let n=0; sh.rows.slice(0,800).forEach(r=>{ if(r.some(c=>lookup(idx,c))) n++; }); if(n>best){ best=n; IMP.si=i; } }); }
+  IMP.rows=IMP.sheets[IMP.si].rows; impGuess(); renderImport(); openModal();
+}
+/* kopregel en kolomnamen: de rij direct boven het eerste herkende gebied */
+function impHead(){
+  const I=IMP, rows=I.rows, idx=areaIdx(buildPack(S).focus), all=allIdx(), nc=I.nameCol;
+  let first=rows.findIndex(r=>lookup(idx,r[nc])||lookup(all,r[nc])); if(first<0) first=rows.length>1&&rows[0].every(c=>!isNumStr(c))?1:0;
+  I.head=first-1; I.labels=[]; for(let j=0;j<I.nCols;j++) I.labels[j]=I.head>=0?cellStr(rows[I.head][j]):'';
+}
+function impGuess(){
+  const I=IMP, rows=I.rows, part=rows.slice(0,3000), idx=areaIdx(buildPack(S).focus), all=allIdx(); let nC=0; part.forEach(r=>{ if(r.length>nC) nC=r.length; }); nC=Math.min(60,nC); I.nCols=nC;
+  const inS=new Array(nC).fill(0), any=new Array(nC).fill(0);
+  part.forEach(r=>{ for(let j=0;j<nC;j++){ const c=r[j]; if(c==null||c==='') continue; if(lookup(idx,c)) inS[j]++; if(lookup(all,c)) any[j]++; } });
+  let nc=0, best=-1; for(let j=0;j<nC;j++){ const sc=inS[j]*1000+any[j]; if(sc>best){ best=sc; nc=j; } }
+  I.nameCol=nc; I.map={}; impHead();
+  const data=part.slice(I.head+1), hit=data.filter(r=>lookup(idx,r[nc])), base=hit.length?hit:data; let vc=-1, vb=-1e9, numC=0;
+  for(let j=0;j<nC;j++){ if(j===nc) continue; const vals=base.map(r=>cellStr(r[j])).filter(v=>v!==''); if(!vals.length) continue; const lab=I.labels[j].toLowerCase();
+    let sc=vals.filter(isNumStr).length>=vals.length*0.6?10:1; if(new Set(vals).size<2&&base.length>2) sc-=5; if(/code|^id$|^nr|nummer|jaar|year|periode|postcode|regio|naam|name|provincie/.test(lab)) sc-=6; if(/toelichting|tooltip|opmerking|noot/.test(lab)) sc-=8; if(any[j]>base.length*0.5) sc-=9; sc-=j*0.01;
+    if(sc>=10-0.01*nC-0.001) numC++; if(sc>vb){ vb=sc; vc=j; } }
+  I.numCand=numC; I.valCol=vc<0?(nc===0?Math.min(1,nC-1):0):vc;
+  I.tipCol=I.labels.findIndex((l,j)=>j!==nc&&j!==I.valCol&&/toelichting|tooltip|opmerking/i.test(l));
+}
+function impCompute(){
+  const I=IMP, fs=buildPack(S).focus, idx=areaIdx(fs), all=allIdx(), nc=I.nameCol, vc=I.valCol, tc=I.tipCol, cand=[], status=[], unknown=[], out={}; let outside=0, dup=0, maxDec=0, outP=0, outOv=0, outNl=0, oc;
+  I.rows.forEach((r,i)=>{ status[i]=''; if(i<=I.head) return; const nm=cellStr(r[nc]); if(!nm) return; const code=I.map[keyOf(nm)]||lookup(idx,nm);
+    if(code){ status[i]='v'; cand.push([code,r]); } else if((oc=lookup(all,nm))){ outside++; status[i]='o'; if(oc[0]==='P') outP++; else if(ovSet.has(oc)) outOv++; else outNl++; } else { status[i]='x'; if(!isNumStr(nm)&&cellStr(r[vc])!==''&&nm.length<60) unknown.push(nm); } });
+  const raw=cand.map(c=>cellStr(c[1][vc])), filled=raw.filter(v=>v!==''), ni=numInfo(filled, I.decMode), nNum=filled.filter(v=>ni.conv(v)!=null).length, isNum=filled.length>0&&nNum>=filled.length*0.7;
+  cand.forEach((c,j)=>{ let v=raw[j]; if(v==='') return; if(isNum){ const cv=ni.conv(v); if(cv!=null){ v=cv; maxDec=Math.max(maxDec,(cv.split(',')[1]||'').length); } } if(out[c[0]]) dup++; out[c[0]]={r:v, t:tc>=0?cellStr(c[1][tc]):''}; });
+  return {rows:out, got:Object.keys(out).length, named:cand.length, total:fs.length, fs, missing:fs.filter(f=>!out[f.c]), unknown:Array.from(new Set(unknown)), outside, outP, outOv, outNl, dup, isNum, maxDec, pct:isNum&&ni.pct, eur:isNum&&ni.eur, dec:ni.dec, status, nonNum:isNum?filled.length-nNum:0, hasDot:filled.some(v=>v.indexOf('.')>-1)};
+}
+function renderImport(){
+  const I=IMP, R=impCompute(), dlg=$('#dialog'), keep=dlg.scrollTop, what=areaWord(), short=n=>n.replace(/ \(.*\)$/,'');
+  const lab=j=>colName(j)+(I.labels[j]?': '+I.labels[j]:''), opts=(cur,none)=>(none?'<option value="-1"'+(cur<0?' selected':'')+'>'+none+'</option>':'')+Array.from({length:I.nCols},(_,j)=>'<option value="'+j+'"'+(j===cur?' selected':'')+'>'+esc(lab(j).slice(0,48))+'</option>').join('');
+  const f=(l,inner)=>'<label class="f" style="margin:0"><span class="fl">'+l+'</span>'+inner+'</label>';
+  let h='<div class="dialog-head"><div><h2>Cijfers inladen</h2><p class="lead">'+esc(I.file||'Gegevens')+', '+(I.rows.length-(I.head+1))+' rijen en '+I.nCols+' kolommen. Controleer of de juiste kolommen zijn gekozen.</p></div><button type="button" class="icon" data-close aria-label="Sluiten">'+ui('x')+'</button></div><div class="impf">';
+  if(I.sheets.length>1) h+=f('Werkblad','<select data-imp="sheet">'+I.sheets.map((s,i)=>'<option value="'+i+'"'+(i===I.si?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select>');
+  h+=f('Kolom met '+what,'<select data-imp="name">'+opts(I.nameCol)+'</select>')+f('Kolom met cijfers','<select data-imp="val">'+opts(I.valCol)+'</select>')+f('Toelichting in tooltip','<select data-imp="tip">'+opts(I.tipCol,'Geen')+'</select>');
+  if(!I.xl||R.hasDot) h+=f('Decimaalteken','<select data-imp="dec"><option value="auto"'+(I.decMode==='auto'?' selected':'')+'>Automatisch ('+(R.dec===','?'komma':'punt')+')</option><option value=","'+(I.decMode===','?' selected':'')+'>Komma: 1,5</option><option value="."'+(I.decMode==='.'?' selected':'')+'>Punt: 1.5</option></select>');
+  h+='</div>';
+  if(!R.got&&R.named) h+='<div class="note warn"><b>'+R.named+' '+what+' herkend, maar de gekozen kolom met cijfers is leeg.</b> Kies hierboven een andere kolom, of klik de goede kolom aan in het voorbeeld.</div>';
+  else if(!R.got) h+='<div class="note warn"><b>Nog geen '+what+' herkend.</b> Kies hierboven de kolom waarin de namen staan. Namen moeten voluit geschreven zijn, zoals Hof van Twente. Een CBS-code zoals GM0193 mag ook.'+(R.outside?' Het bestand bevat wel '+R.outside+' gebieden die niet op deze kaart staan.':'')+'</div>';
+  else {
+    h+='<div class="note"><b>'+R.got+' van '+R.total+' '+what+' herkend.</b> '+(R.isNum?'Gelezen als getallen met '+(R.maxDec===1?'1 decimaal':Math.min(3,R.maxDec)+' decimalen')+(R.pct?'. Het procentteken komt achter de cijfers':'')+(R.eur?'. Het euroteken komt voor de cijfers':'')+'.':'De kolom bevat tekst: dit wordt een kaart met categorieën.');
+    if(I.numCand>1) h+=' Het bestand heeft '+I.numCand+' kolommen met cijfers: controleer of de goede is gekozen.';
+    if(R.nonNum) h+=' '+R.nonNum+(R.nonNum===1?' waarde is':' waarden zijn')+' geen getal en '+(R.nonNum===1?'telt':'tellen')+' als geen data.';
+    if(R.dup) h+=' '+R.dup+(R.dup===1?' gebied staat':' gebieden staan')+' vaker in het bestand: de laatste rij telt.';
+    if(R.missing.length) h+='<br>Geen cijfer voor: '+esc(R.missing.slice(0,6).map(m=>short(m.n)).join(', '))+(R.missing.length>6?' en '+(R.missing.length-6)+' andere':'')+'.';
+    const ex=Object.keys(R.rows)[0], exv=R.rows[ex].r, exn=RK.parseNum(exv); h+='<br>Zo komt het op de kaart: <b>'+esc(short(GEO.byCode[ex].n))+' '+esc(R.isNum&&!isNaN(exn)?RK.fmt(exn,{data:{dec:Math.min(3,R.maxDec),pre:S.data.pre||(R.eur?'€ ':''),suf:S.data.suf||(R.pct?'%':'')}}):exv)+'</b>';
+    h+='</div>';
+  }
+  if(R.outside){ const r=S.scope.region, b=(v,l)=>'<button class="btn sm" data-imp="scope" data-v="'+v+'">'+l+'</button>';
+    h+='<div class="note">'+R.outside+(R.outside===1?' rij hoort':' rijen horen')+' bij gebieden buiten je kaart en '+(R.outside===1?'wordt':'worden')+' overgeslagen. <span class="row" style="margin-top:8px">'+(R.outOv&&/^(twente|west|custom|wijk)$/.test(r)?b('ov','Toon heel Overijssel'):'')+(R.outNl>=5&&r!=='nlgem'&&r!=='nlprov'&&r!=='ovnl'?b('nlgem','Toon heel Nederland per gemeente'):'')+(R.outP>=3&&R.outP>R.outNl&&r!=='nlprov'?b('nlprov','Toon Nederland per provincie'):'')+'</span></div>'; }
+  if(R.unknown.length && R.missing.length) h+='<div class="implinks"><span class="fl">Niet herkend in het bestand</span>'+R.unknown.slice(0,5).map(n=>'<div><span title="'+esc(n)+'">'+esc(n)+'</span><select data-imp="link" data-n="'+esc(keyOf(n))+'"><option value="">Koppel aan…</option>'+R.missing.slice().sort((a,b)=>a.n.localeCompare(b.n)).map(m=>'<option value="'+m.c+'">'+esc(m.n)+'</option>').join('')+'</select></div>').join('')+(R.unknown.length>5?'<span class="fh">En '+(R.unknown.length-5)+' andere niet-herkende rijen.</span>':'')+'</div>';
+  const linked=Object.keys(I.map).length; if(linked) h+='<span class="fh" style="display:block;margin:6px 0">'+linked+(linked===1?' naam is':' namen zijn')+' met de hand gekoppeld.</span>';
+  /* voorbeeld van het bestand */
+  let cols=Array.from({length:I.nCols},(_,j)=>j); if(cols.length>7){ const must=[I.nameCol,I.valCol,I.tipCol].filter(j=>j>=0); cols=must.concat(cols.filter(j=>must.indexOf(j)<0).slice(0,7-must.length)).sort((a,b)=>a-b); }
+  const cls=j=>j===I.nameCol?' class="cn"':j===I.valCol?' class="cv"':j===I.tipCol?' class="ct"':'', tag=j=>j===I.nameCol?'<i>gebied</i>':j===I.valCol?'<i>cijfer</i>':j===I.tipCol?'<i>toelichting</i>':'';
+  h+='<span class="fl" style="display:block;margin-top:14px">Je bestand</span><span class="fh" style="display:block">Klik op een kolom om die voor de cijfers te gebruiken.</span><div class="imptbl"><table><thead><tr><th></th>'+cols.map(j=>'<th data-col="'+j+'"'+cls(j)+(j===I.nameCol?'':' title="Gebruik deze kolom voor de cijfers"')+'>'+esc(lab(j).slice(0,34))+tag(j)+'</th>').join('')+'</tr></thead><tbody>'+
+    I.rows.slice(I.head+1,I.head+11).map((r,i)=>{ const s=R.status[I.head+1+i]; return '<tr><td class="s" title="'+(s==='v'?'Herkend':s==='o'?'Buiten je kaart':'Niet herkend')+'">'+(s==='v'?'✓':s==='o'?'–':'')+'</td>'+cols.map(j=>'<td data-col="'+j+'"'+cls(j)+'>'+esc(cellStr(r[j]).slice(0,40))+'</td>').join('')+'</tr>'; }).join('')+'</tbody></table></div>'+
+    (I.rows.length-(I.head+1)>10?'<span class="fh" style="display:block;margin:-6px 0 10px">De eerste 10 van '+(I.rows.length-(I.head+1))+' rijen.'+(I.nCols>cols.length?' Niet alle '+I.nCols+' kolommen passen in dit voorbeeld; in de keuzelijsten staan ze allemaal.':'')+'</span>':'');
+  h+='<div class="dialog-foot"><button type="button" class="btn blue" data-imp="apply"'+(R.got?'':' disabled')+'>'+(R.got?R.got+' cijfers overnemen':'Cijfers overnemen')+'</button><button type="button" class="btn q" data-close>Annuleren</button><label class="chk"><input type="checkbox" data-imp="clear"'+(I.clear?' checked':'')+'> Huidige cijfers eerst wissen</label></div>';
+  const kf=dlg.contains(document.activeElement)&&document.activeElement.dataset.imp;
+  dlg.innerHTML=h; dlg.scrollTop=keep; const h2=$('#dialog h2'); h2.id='dlgT'; if(kf) refocus('#dialog [data-imp="'+kf+'"]');
+}
+function impApply(){
+  const R=impCompute(); if(!R.got) return; if(IMP.clear) R.fs.forEach(f=>delete S.data.rows[f.c]); Object.assign(S.data.rows,R.rows);
+  if(R.isNum){ S.data.dec=Math.min(3,R.maxDec); if(R.pct&&!S.data.suf) S.data.suf='%'; if(R.eur&&!S.data.pre) S.data.pre='€ '; }
+  IMP=null; closeModal(); commit({pane:1}); toast(R.got+' van '+R.total+' gebieden ingevuld'+(R.isNum&&R.maxDec?', '+(R.maxDec===1?'1 decimaal':Math.min(3,R.maxDec)+' decimalen'):''));
+}
+async function importFile(f){
+  if(!f) return; if(S.type!=='choro'&&S.type!=='symbol'){ toast('Cijfers inladen kan bij een kleurenkaart of een symbolenkaart.'); return; }
+  if(f.size>30e6){ toast('Dit bestand is te groot. Bewaar alleen het werkblad met de cijfers en probeer het opnieuw.'); return; }
+  try{ const buf=await f.arrayBuffer(), u=new Uint8Array(buf.slice(0,4));
+    if(u[0]===0x50&&u[1]===0x4B) openImport({file:f.name, sheets:await readXlsx(buf), decMode:',', xl:true});
+    else if(u[0]===0xD0&&u[1]===0xCF) toast('Dit is de oude Excel-indeling (.xls). Sla het bestand in Excel op als .xlsx of .csv en laad het opnieuw.');
+    else { const t=textTable(decodeText(buf)); if(!t.rows.length) toast('Dit bestand bevat geen gegevens.'); else openImport({file:f.name, sheets:[{name:'',rows:t.rows}]}); }
+  }catch(e){ const m=String(e&&e.message); toast(m==='nostream'?'Deze browser kan geen Excel-bestanden openen. Sla het bestand op als .csv en laad het opnieuw.':m==='ods'?'OpenDocument (.ods) wordt niet gelezen. Sla het bestand op als .xlsx of .csv.':m==='empty'?'In deze werkmap staan geen gegevens.':'Dit bestand kan niet worden gelezen. Gebruik een Excel-bestand (.xlsx) of een .csv.'); }
+}
+function parsePaste(txt){ const t=textTable(txt); if(!t.rows.length){ toast('Plak eerst je gegevens in het vak.'); return; } openImport({file:'Geplakte gegevens', sheets:[{name:'',rows:t.rows}]}); }
+/* typ je een cijfer met meer decimalen dan er getoond worden, dan gaat het aantal decimalen mee omhoog */
+function autoDec(v){ const s=numClean(v); let d=0; if(!NUMRE.test(s)) return; if(s.indexOf(',')>-1) d=s.split(',').pop().length; else if(/^-?\d*\.\d+$/.test(s)&&!/^-?\d{1,3}\.\d{3}$/.test(s)) d=s.split('.')[1].length; d=Math.min(3,d); if(d>(+S.data.dec||0)){ S.data.dec=d; const el=$('#f-data-dec'); if(el) el.value=String(d); } }
+function searchPlaces(q, boxId, act){
+  const box=$('#'+boxId); if(!box) return; q=q.trim(); clearTimeout(geoT); if(!q){ box.innerHTML=''; return; }
+  const item=(name,sub,lon,lat,z)=>'<button data-act="'+act+'" data-v="'+lon+','+lat+','+z+'" data-n="'+esc(name)+'"><span>'+esc(name)+'</span><small>'+esc(sub)+'</small></button>';
+  const m=q.match(/^(-?\d{1,2}[.,]\d+)\s*[,;\s]\s*(-?\d{1,2}[.,]\d+)$/);
+  if(m){ const lat=parseFloat(m[1].replace(',','.')), lon=parseFloat(m[2].replace(',','.')); box.innerHTML='<div class="results">'+item(act==='goLL'?'Ga naar '+lat.toFixed(4)+', '+lon.toFixed(4):'Nieuwe locatie','coördinaten',lon,lat,15)+'</div>'; return; }
+  const n=norm(q), res=[]; for(const p of GEO.places){ const pn=p._n||(p._n=norm(p[0])); if(pn.indexOf(n)===0) res.push([0,p]); else if(n.length>2 && pn.indexOf(n)>0) res.push([1,p]); }
+  res.sort((a,b)=>a[0]-b[0]||ovSet.has(b[1][4])-ovSet.has(a[1][4])||b[1][3]-a[1][3]);
+  const local=res.slice(0,stState==='ok'?3:7).map(r=>{ const p=r[1], g=GEO.byCode[p[4]], gn=g?g.n.replace(/ \(.*\)/,''):''; return item(p[0], gn&&gn!==p[0]?'gemeente '+gn:GEO.provName[g?g.p:'']||'', p[1], p[2], 13.5); }).join('');
+  const show=extra=>{ box.innerHTML=local||extra?'<div class="results">'+local+(extra||'')+'</div>':'<div class="note">Niets gevonden. Wijs de plek aan op de kaart of plak coördinaten.</div>'; };
+  show('');
+  if(stState==='ok' && q.length>2) geoT=setTimeout(async()=>{ const g=await geocode(q); if(!$('#'+boxId) || ($('#'+(boxId==='goR'?'goQ':'placeQ'))||{}).value.trim()!==q) return; const Z={adres:17.5,weg:16,postcode:16,woonplaats:13.5,gemeente:11.5,provincie:9}; show(g.map(d=>item(d.name.split(',')[0], (d.type||'')+(d.name.indexOf(',')>-1?' · '+d.name.split(',').slice(1).join(',').trim():''), d.lon, d.lat, Z[d.type]||15)).join('')); },320);
+}
+
+/* ---------- dialogen ---------- */
+function thumb(cfg){ try{ if(cfg.type==='street') return streetStill(cfg,600,400); return RK.compose(cfg,buildPack(cfg),600,400,{logo:LOGO}).svg; }catch(e){ return ''; } }
+/* venster openen en sluiten: de achtergrond is dan niet bereikbaar en de focus gaat terug naar waar je was */
+function openModal(){ const m=$('#modal'), h=$('#dialog h2'); if(h) h.id='dlgT'; tips.hide(); if(!m.classList.contains('on')){ opener=focusKey(); m.classList.add('on'); $('#dialog').scrollTop=0; ['.rail','.top','main'].forEach(q=>$(q).inert=true); } $('#dialog').focus({preventScroll:true}); }
+function closeModal(){ const m=$('#modal'); if(!m.classList.contains('on')) return; m.classList.remove('on'); ['.rail','.top','main'].forEach(q=>$(q).inert=false); refocus(opener); opener=null; }
+function openNew(){
+  $('#dialog').innerHTML='<div class="dialog-head"><div><h2>Nieuwe kaart</h2><p class="lead">Begin leeg of kies een sjabloon. De plaatjes zijn voorbeelden: je begint altijd zonder titels, cijfers en locaties.</p></div><button type="button" class="icon" data-close aria-label="Sluiten">'+ui('x')+'</button></div>'+
+    '<h3 class="first">Leeg beginnen</h3><div class="gallery g4">'+[['choro','Lege kleurenkaart','Gebieden kleuren naar cijfers'],['symbol','Lege symbolenkaart','Cirkels die meegroeien met het cijfer'],['locator','Lege locatiekaart','Markers, vormen en uitgelichte gebieden'],['street','Lege straatkaart','Straatniveau met punten en routes']].map(t=>'<button type="button" class="tile" data-blank="'+t[0]+'"><div class="thumb">'+typeArt(t[0],1.5)+'</div><div class="meta"><div><b>'+t[1]+'</b><small>'+t[2]+'</small></div></div></button>').join('')+'</div>'+
+    '<h3>Of kies een sjabloon</h3><p class="fh" style="margin:-6px 0 14px">Het gebied, de opmaak en de instellingen staan dan al goed.</p><div class="gallery">'+TEMPLATES.map((t,i)=>'<button class="tile" data-tpl="'+i+'"><div class="thumb">'+(t.street?'<svg viewBox="0 0 600 400">'+STREET_ART+(t.name==='Routekaart'?'<path d="M90 330L180 110 400 250 520 60" fill="none" stroke="#fff" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/><path d="M90 330L180 110 400 250 520 60" fill="none" stroke="#1361FF" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><circle cx="90" cy="330" r="10" fill="#fff" stroke="#1361FF" stroke-width="5"/><circle cx="520" cy="60" r="10" fill="#fff" stroke="#1361FF" stroke-width="5"/>':'<circle cx="300" cy="200" r="30" fill="#FF6813" stroke="#fff" stroke-width="4"/><path d="M300 184l16 28h-32zM300 195v8M300 207v1" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>')+'</svg>':thumb(t.make()))+'</div><div class="meta"><div><b>'+t.name+'</b><small>'+t.desc+'</small></div></div></button>').join('')+'</div>';
+  openModal();
+}
+function openMaps(){
+  const maps=ls(LS_MAPS)||[];
+  $('#dialog').innerHTML='<div class="dialog-head"><div><h2>Mijn kaarten</h2><p class="lead">Opgeslagen in deze browser. Gebruik een projectbestand om een kaart met een collega te delen.</p></div><button type="button" class="icon" data-close aria-label="Sluiten">'+ui('x')+'</button></div>'+
+    (maps.length?'<div class="gallery">'+maps.map((m,i)=>'<div class="tile"><button type="button" class="open" data-map="'+i+'" aria-label="Open '+esc(m.cfg.name||m.cfg.text.title||'Naamloze kaart')+'"><div class="thumb'+(m.cfg.theme==='transp'?' ruit'+(m.cfg.letters==='wit'?' d':''):'')+'">'+thumb(normalize(m.cfg))+'</div></button><div class="meta"><div><b>'+esc(m.cfg.name||m.cfg.text.title||'Naamloze kaart')+'</b><small>'+new Date(m.t).toLocaleString('nl-NL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</small></div><button type="button" class="icon sq" data-delmap="'+i+'" data-tip="Verwijderen" aria-label="Verwijder '+esc(m.cfg.name||m.cfg.text.title||'naamloze kaart')+'">'+ui('trash')+'</button></div></div>').join('')+'</div>':empty('folder','Nog geen kaarten opgeslagen','Klik rechtsboven op Opslaan om je huidige kaart hier te bewaren.'))+
+    '<div style="margin-top:20px"><button type="button" class="btn" data-openproject>'+ui('upload')+'Projectbestand openen</button></div>';
+  openModal();
+}
+function saveMap(){ if(!S.name) { S.name=S.text.title||'Naamloze kaart'; $('#mapname').value=S.name; } const maps=ls(LS_MAPS)||[], i=maps.findIndex(m=>m.cfg.id===S.id), rec={t:Date.now(), cfg:JSON.parse(JSON.stringify(S))}; if(i>-1) maps[i]=rec; else maps.unshift(rec);
+  if(ls(LS_MAPS,maps)){ $('#savestate').textContent='Opgeslagen om '+new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}); toast('Opgeslagen in Mijn kaarten'); } else toast('Opslaan in de browser lukt hier niet. Download een projectbestand bij stap 6.'); }
+
+/* ---------- gebeurtenissen ---------- */
+function bind(){
+  const pane=$('#pane');
+  pane.addEventListener('input', e=>{ const t=e.target;
+    if(t.dataset.k){ let v=t.type==='checkbox'?t.checked:t.value; if(t.dataset.num!==undefined||/^(data\.dec|scale\.n)$/.test(t.dataset.k)) v=+v; set(t.dataset.k,v);
+      if(t.dataset.k==='scope.region'){ S.hl.codes=v==='ovnl'?['PV23']:[]; if(v==='ovnl'&&S.type==='locator') S.show.places=false; if(inst) inst.resetView(); }
+      commit({soft:t.type!=='checkbox'&&t.tagName!=='SELECT', pane:t.dataset.re!==undefined}); return; }
+    if(t.dataset.row){ const c=t.dataset.row; S.data.rows[c]=Object.assign({},S.data.rows[c],{r:t.value}); autoDec(t.value); commit({soft:1}); const d=$('#dstat'); if(d) d.innerHTML=dataStat(); return; }
+    if(t.dataset.mk){ const p=t.dataset.mk.split('.'), m=S.markers[+p[0]]; if(!m) return;
+      if(p[1]==='ll'){ const mm=t.value.match(/(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)/); if(!mm) return; m.lat=parseFloat(mm[1].replace(',','.')); m.lon=parseFloat(mm[2].replace(',','.')); }
+      else if(p[1]==='lp'){ if(t.value==='x') m.label=false; else { m.label=true; m.lp=t.value; } } else m[p[1]]=t.value; commit({soft:1}); return; }
+    if(t.dataset.custom){ const a=S.scope.custom, i=a.indexOf(t.dataset.custom); if(t.checked&&i<0) a.push(t.dataset.custom); if(!t.checked&&i>-1) a.splice(i,1); if(inst) inst.resetView(); commit(); return; }
+    if(t.dataset.sk){ const p=t.dataset.sk.split('.'), s=S.shapes[+p[0]]; if(!s) return; let v=t.type==='checkbox'?t.checked:t.value; if(t.dataset.n!==undefined){ v=parseFloat(String(v).replace(',','.')); if(isNaN(v)||v<=0) return; } s[p[1]]=v; commit({soft:t.type!=='checkbox', pane:t.type==='checkbox'}); return; }
+    if(t.dataset.icq!==undefined){ pickQ=t.value; const i=+t.dataset.icq, box=$('#icg-'+i); if(box&&S.markers[i]) box.innerHTML=iconGrid(i,S.markers[i],pickQ); return; }
+    if(t.id==='scrub'){ if(play.playing()) play.stop(); if(inst&&inst.setTime) inst.setTime(+t.value); $('#scrubT').textContent=(+t.value).toFixed(1).replace('.',',')+' s'; return; }
+    if(t.id==='placeQ') searchPlaces(t.value,'placeR','addLL');
+    if(t.id==='goQ') searchPlaces(t.value,'goR','goLL');
+    if(t.id==='embedUrl') updEmbed();
+  });
+  pane.addEventListener('click', async e=>{ const b=e.target.closest('button'); if(!b) return; const v=b.dataset.v;
+    if(b.dataset.set){ set(b.dataset.set, b.dataset.set==='anim.dur'?+v:v); commit({pane:1}); return; }
+    if(b.dataset.mset){ const p=b.dataset.mset.split('.'), mk=S.markers[+p[0]]; if(!mk) return; mk[p[1]]=v; if(p[1]==='rot') mk.rot=+v; if(p[1]==='icon' && !RK.ICONS[v]){ const o=ownSym(v); if(o){ S.icons=S.icons||{}; S.icons[v]={l:o.l,w:o.w,d:o.d}; } } if(p[1]==='style'&&v==='icon'){ pickOpen=mk.id; pickQ=''; } commit({pane:1}); return; }
+    if(b.dataset.sset){ const p=b.dataset.sset.split('.'), s=S.shapes[+p[0]]; if(!s) return; s[p[1]]=v; if(p[1]==='profile'&&s.way.length>1) route(s); commit({pane:1}); return; }
+    if(b.dataset.cat){ S.scale.cat=S.scale.cat||{}; S.scale.cat[b.dataset.cat]=v; commit({pane:1}); return; }
+    switch(b.dataset.act){
+      case 'type': if(drawId) finishDraw(); tool=null; S.type=v; if(v==='locator'){ S.show.places=true; S.show.areaLabels='none'; } else if(v!=='street'){ S.show.areaLabels='auto'; if(dataTab!=='cijfers'&&!S.markers.length) dataTab='cijfers'; } commit({pane:1}); break;
+      case 'zoomTo': if(inst&&inst.map) inst.map.easeTo({zoom:+v,duration:600}); else { S.street.view.zoom=+v; commit(); } break;
+      case 'goLL': { const p=v.split(','); if(inst&&inst.flyTo) inst.flyTo(+p[0],+p[1],+p[2]); else { S.street.view={lon:+p[0],lat:+p[1],zoom:+p[2]}; commit(); } $('#goR').innerHTML=''; break; }
+      case 'fitAll': if(inst&&inst.fit) inst.fit(S.markers.map(m=>[m.lon,m.lat]).concat(...S.shapes.map(s=>s.pts))); break;
+      case 'selShape': selShape=selShape===v?null:v; selMarker=null; renderPane(); refresh(); break;
+      case 'selMarker': selMarker=selMarker===v?null:v; selShape=null; renderPane(); refresh(); break;
+      case 'togPaste': paneData.open=!paneData.open; renderPane(); if(paneData.open) $('#pasteBox').focus(); break;
+      case 'togBulk': paneData.bulk=!paneData.bulk; renderPane(); if(paneData.bulk) $('#bulkBox').focus(); break;
+      case 'pubTab': pubTab=v; renderPane(); break;
+      case 'goto': step=+v; selShape=null; if(step===DATA&&S.type!=='choro'&&S.type!=='symbol') dataTab='locaties'; renderPane(); refresh(); break;
+      case 'play': if(play.playing()) play.stop(); else play.play(); break;
+      case 'delShape': if(S.shapes[+v]&&S.shapes[+v].id===drawId){ drawId=null; tool=null; } S.shapes.splice(+v,1); selShape=null; commit({pane:1}); toast('Vorm verwijderd',UNDO); break;
+      case 'imgPick': $('#fileImg').click(); break;
+      case 'standalone': downloadStandalone(); break;
+      case 'theme': { const o=RK.themeOf(S); if(RK.THEMES[v].clear&&!o.clear) S.letters=o.logo==='white'?'wit':'donker'; S.theme=v; const n=RK.themeOf(S); if(S.scale.ramp===o.ramp) S.scale.ramp=n.ramp; if(S.symbol.color===o.sym) S.symbol.color=n.sym; commit({pane:1}); break; }
+      case 'tab': if(drawId) finishDraw(); dataTab=v; tool=null; renderPane(); refresh(); break;
+      case 'tool': if(drawId){ const same=tool===v; finishDraw(); if(same) break; } tool=tool===v?null:v; if(tool) selShape=null; renderPane(); refresh(); break;
+      case 'paste': { const t=$('#pasteBox').value; if(t.trim()) parsePaste(t); else toast('Plak eerst je gegevens in het vak.'); break; }
+      case 'csv': $('#fileCsv').click(); break;
+      case 'template': saveFile(fname()+'-sjabloon.csv','﻿Gebied;Waarde;Toelichting\r\n'+buildPack(S).focus.map(f=>f.n+';;').join('\r\n')); break;
+      case 'clearData': buildPack(S).focus.forEach(f=>delete S.data.rows[f.c]); commit({pane:1}); toast('Alle cijfers gewist',UNDO); break;
+      case 'addLL': { const p=v.split(','); addMarker(b.dataset.n||'Nieuwe locatie',+p[0],+p[1]); commit({pane:1}); if(inst&&inst.contains&&!inst.contains(+p[0],+p[1])) inst.flyTo(+p[0],+p[1],Math.max(+p[2]||14,S.street.view.zoom>16?14:0)||14); break; }
+      case 'delMarker': { const nm=(S.markers[+v]||{}).name; S.markers.splice(+v,1); selMarker=null; commit({pane:1}); toast((nm||'Locatie')+' verwijderd',UNDO); break; }
+      case 'pick': pickOpen=pickOpen===v?null:v; pickQ=''; renderPane(); break;
+      case 'sym': openSymbols(+v); break;
+      case 'op': { const p=v.split(':'), arr=p[0]==='m'?S.markers:S.shapes, i=+p[1], it=arr[i]; if(!it) break;
+        if(p[2]==='up'&&i>0){ arr.splice(i,1); arr.splice(i-1,0,it); } else if(p[2]==='down'&&i<arr.length-1){ arr.splice(i,1); arr.splice(i+1,0,it); }
+        else if(p[2]==='hide') it.hidden=!it.hidden;
+        else if(p[2]==='dup'){ const c=JSON.parse(JSON.stringify(it)); c.id=uid(); if(p[0]==='m'){ c.lon=+(c.lon+0.012).toFixed(5); c.lat=+(c.lat-0.008).toFixed(5); selMarker=c.id; } else { const sh=q=>[+(q[0]+0.012).toFixed(5),+(q[1]-0.008).toFixed(5)]; c.pts=c.pts.map(sh); if(c.way) c.way=c.way.map(sh); selShape=c.id; } arr.splice(i+1,0,c); }
+        else if(p[2]==='all'){ S.markers.forEach(m=>{ m.style=it.style; m.icon=it.icon; m.color=it.color; m.label=it.label; m.lp=it.lp; m.size=it.size; }); toast('Alle symbolen hebben nu dezelfde stijl'); }
+        commit({pane:1}); break; }
+      case 'bulk': { const t=$('#bulkBox').value; if(t.trim()) bulkAdd(t); else toast('Plak eerst je locaties in het vak.'); break; }
+      case 'geoPick': $('#fileGeo').click(); break;
+      case 'vidQ': vidQ=+v; renderPane(); break;
+      case 'mp4': exportVideo(v); break;
+      case 'seq': exportVideo(v,true); break;
+      case 'vidOut': vidOut=v; renderPane(); break;
+      case 'vidKey': vidKey=v; renderPane(); break;
+      case 'unhl': S.hl.codes=S.hl.codes.filter(c=>c!==v); commit({pane:1}); break;
+      case 'png': { b.disabled=true; if(S.type==='street') toast('Beeld maken: de kaart wordt op volle resolutie geladen…'); try{ await saveFile(fname()+'-'+FORMATS[v].file+'.png', await renderPNG(v)); }catch(er){ toast(S.type==='street'&&stState!=='ok'?'Een beeld van de straatkaart maken kan alleen in de losse Kaartenmaker.':'Het beeld kon niet worden gemaakt. Probeer het opnieuw.'); } b.disabled=false; break; }
+      case 'svg': { const k=FORMATS[fmtKey].inter?'f169':fmtKey; try{ saveFile(fname()+'-'+FORMATS[k].file+'.svg', await staticSVG(k)); }catch(er){ toast('Het bestand kon niet worden gemaakt.'); } break; }
+      case 'html': saveFile(fname()+'.html', exportHTML()); break;
+      case 'project': saveFile(fname()+'.kaart.json', JSON.stringify(S,null,1)); break;
+      case 'openProject': $('#fileProject').click(); break;
+      case 'copy': copyText($('#'+v).value); break;
+      case 'copyFull': copyText(iframeCode('srcdoc="'+exportHTML().replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"', embedH())); break;
+    }
+  });
+  $('#frame').addEventListener('click', e=>{ const b=e.target.closest('[data-act]'); if(!b) return; if(b.dataset.act==='standalone') downloadStandalone(); if(b.dataset.act==='retrySt'){ stState=null; refresh(); } });
+  play=RK.player(()=>S, t=>{ if(inst&&inst.setTime) inst.setTime(t); const sc=$('#scrub'); if(sc&&t!=null){ sc.value=t; $('#scrubT').textContent=(+sc.value).toFixed(1).replace('.',',')+' s'; } });
+  play.onState=playUI;
+  $('#btnPlay').onclick=()=>{ if(play.playing()) play.stop(); else play.play(); };
+  $('#fileGeo').addEventListener('change', e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; f.text().then(t=>{ try{ importGeo(t); }catch(er){ toast(er&&er.code==='crs'?'Dit bestand gebruikt geen gewone lengte- en breedtegraden (WGS84). Exporteer het opnieuw in WGS84.':'In dit bestand zijn geen routes, gebieden of punten gevonden.'); } }); });
+  $('#hint').addEventListener('click', e=>{ if(e.target.closest('[data-done]')) finishDraw(); });
+  $('#fileImg').addEventListener('change', e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ const im=new Image(); im.onload=()=>{ let src=rd.result; const w=im.naturalWidth||200, hh=im.naturalHeight||200; if(f.type!=='image/svg+xml' && (w>640||f.size>300000)){ const c=document.createElement('canvas'), k=Math.min(1,640/w); c.width=Math.round(w*k); c.height=Math.round(hh*k); c.getContext('2d').drawImage(im,0,0,c.width,c.height); src=c.toDataURL('image/png'); } pendingImg={img:src, ar:hh/w}; tool='image'; renderPane(); refresh(); }; im.onerror=()=>toast('Deze afbeelding kan niet worden gelezen.'); im.src=rd.result; }; rd.readAsDataURL(f); });
+  $('#steps').addEventListener('click', e=>{ const b=e.target.closest('[data-step]'); if(b){ step=+b.dataset.step; if(drawId) finishDraw(); tool=null; selShape=null; renderPane(); refresh(); } });
+  $('#btnPrev').onclick=()=>{ if(step>0){ step--; if(drawId) finishDraw(); tool=null; selShape=null; renderPane(); refresh(); } };
+  $('#btnNext').onclick=()=>{ if(step<LAST){ step++; if(drawId) finishDraw(); tool=null; selShape=null; renderPane(); refresh(); } };
+  const fbar=e=>{ const b=e.target.closest('[data-fmt]'); if(b){ fmtKey=b.dataset.fmt; drawFmt(); refocus('[data-fmt="'+fmtKey+'"]'); refresh(true); } };
+  $('#fmtA').addEventListener('click',fbar); $('#fmtB').addEventListener('click',fbar);
+  $('#mapname').addEventListener('input', e=>{ S.name=e.target.value; commit({soft:1}); });
+  $('#btnFit').onclick=()=>{ fitOn=!fitOn; fitFrame(); };
+  if(window.ResizeObserver){ const ro=new ResizeObserver(()=>fitFrame()); ro.observe($('#frame')); ro.observe($('#stageBody')); }
+  $('#btnUndo').onclick=()=>travel(-1); $('#btnRedo').onclick=()=>travel(1);
+  $('#btnNew').onclick=openNew; $('#btnOpen').onclick=openMaps; $('#btnSave').onclick=saveMap;
+  document.addEventListener('keydown', e=>{ const typing=/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if(e.key==='Escape'){ tips.hide(); if($('#modal').classList.contains('on')){ if($('#vidStop')) vidCancel=true; else closeModal(); } else if(drawId) finishDraw(); else if(tool){ tool=null; renderPane(); refresh(); } }
+    if(e.key==='Enter' && drawId && !typing){ e.preventDefault(); finishDraw(); }
+    if((e.key==='Delete'||e.key==='Backspace') && !typing && selShape && !drawId){ S.shapes=S.shapes.filter(s=>s.id!==selShape); selShape=null; commit({pane:1}); }
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){ e.preventDefault(); travel(e.shiftKey?1:-1); }
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){ e.preventDefault(); saveMap(); } });
+  $('#modal').addEventListener('input', e=>{ if(e.target.id==='symSubject'){ const b=$('#symPromptBox'); if(b) b.value=symPrompt(e.target.value); } });
+  $('#fileSym').addEventListener('change', e=>{ const f=e.target.files[0]; e.target.value=''; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>{ const im=new Image(); im.onload=()=>{ try{ pendingSym=symbolFromImage(im); symPreview(f.name.replace(/\.[a-z0-9]+$/i,'').replace(/[-_]+/g,' ').slice(0,40)||'Eigen symbool'); }catch(er){ toast('In deze afbeelding is geen symbool gevonden. Gebruik zwarte lijnen op een witte achtergrond.'); } }; im.onerror=()=>toast('Deze afbeelding kan niet worden gelezen.'); im.src=rd.result; }; rd.readAsDataURL(f); });
+  $('#modal').addEventListener('click', async e=>{ const t=e.target; const sy=t.closest('[data-sym]');
+    if(sy){ const a=sy.dataset.sym;
+      if(a==='style'){ try{ const img=await RK.svgImage(styleSVG()), c=document.createElement('canvas'); c.width=1536; c.height=1024; c.getContext('2d').drawImage(img,0,0,1536,1024); const b=await new Promise((ok,no)=>c.toBlob(x=>x?ok(x):no(),'image/png')); await saveFile('rtv-oost-symboolstijl.png',b); }catch(er){ toast('Het stijlvoorbeeld kon niet worden gemaakt.'); } }
+      else if(a==='copy') copyText($('#symPromptBox').value);
+      else if(a==='choose') $('#fileSym').click();
+      else if(a==='add' && pendingSym){ const id='x'+uid(), l=($('#symName').value||'Eigen symbool').trim().slice(0,40), rec={id,l,w:pendingSym.w,d:pendingSym.d}; const lib=symLib(); lib.unshift(rec); const saved=ls(LS_SYM,lib);
+        S.icons=S.icons||{}; S.icons[id]={l,w:rec.w,d:rec.d}; const mk=S.markers[symTarget]; if(mk){ mk.style='icon'; mk.icon=id; } pendingSym=null; commit({pane:1}); closeModal(); toast(saved?'Symbool toegevoegd aan je set':'Symbool toegevoegd aan deze kaart. Bewaren in de browser lukt hier niet.'); }
+      else if(a==='del'){ const id=sy.dataset.v; ls(LS_SYM,symLib().filter(s=>s.id!==id)); if(S.icons&&S.icons[id]&&!S.markers.some(m=>m.icon===id)){ delete S.icons[id]; commit({pane:1}); } else if(S.markers.some(m=>m.icon===id)) toast('Dit symbool staat nog op je kaart en blijft daar zichtbaar.'); const L=$('#symList'); if(L) L.innerHTML=symList(); renderPane(); }
+      return; }
+    const pc=t.closest('.imptbl [data-col]'); if(pc&&IMP){ const j=+pc.dataset.col; if(j!==IMP.nameCol){ IMP.valCol=j; if(IMP.tipCol===j) IMP.tipCol=-1; renderImport(); } return; }
+    const im=t.closest('button[data-imp]'); if(im&&IMP){ if(im.dataset.imp==='apply') impApply(); else if(im.dataset.imp==='scope'){ S.scope.region=im.dataset.v; commit({pane:1}); impGuess(); renderImport(); } return; }
+    if(t.id==='modal'&&$('#vidStop')) return;
+    if(t.id==='modal'||t.closest('[data-close]')) return closeModal();
+    const bl=t.closest('[data-blank]'); if(bl){ const ty=bl.dataset.blank; dataTab=ty==='choro'||ty==='symbol'?'cijfers':'locaties'; step=0; load(blank(ty),1); closeModal(); toast('Lege kaart gemaakt',hpos>0?['Terug naar vorige kaart',UNDO[1]]:null); return; }
+    const tp=t.closest('[data-tpl]'); if(tp){ const tpl=TEMPLATES[+tp.dataset.tpl], c=bare(tpl.make()); dataTab=tpl.name==='Routekaart'?'vormen':c.type==='choro'||c.type==='symbol'?'cijfers':'locaties'; step=0; load(c,1); closeModal(); toast('Sjabloon geopend. Vul je eigen titel en gegevens in.',hpos>0?['Terug naar vorige kaart',UNDO[1]]:null); return; }
+    const mp=t.closest('[data-map]'); if(mp){ load((ls(LS_MAPS)||[])[+mp.dataset.map].cfg,1); closeModal(); $('#savestate').textContent='Geopend uit Mijn kaarten'; return; }
+    const dm=t.closest('[data-delmap]'); if(dm){ const maps=ls(LS_MAPS)||[], at=+dm.dataset.delmap, gone=maps.splice(at,1)[0]; ls(LS_MAPS,maps); openMaps(); toast('Kaart verwijderd uit Mijn kaarten',['Terugzetten',()=>{ const l=ls(LS_MAPS)||[]; l.splice(at,0,gone); ls(LS_MAPS,l); if($('#modal').classList.contains('on')) openMaps(); }]); return; }
+    if(t.closest('[data-openproject]')) $('#fileProject').click();
+  });
+  $('#fileProject').addEventListener('change', e=>{ const f=e.target.files[0]; if(!f) return; f.text().then(t=>{ try{ const c=JSON.parse(t); if(!c||!c.scope||!c.text) throw 0; load(c,1); closeModal(); toast('Project geopend',['Terug naar vorige kaart',UNDO[1]]); }catch(er){ toast('Dit is geen projectbestand van de Kaartenmaker.'); } }); e.target.value=''; });
+  $('#fileCsv').addEventListener('change', e=>{ const f=e.target.files[0]; e.target.value=''; if(f) importFile(f); });
+  $('#modal').addEventListener('change', e=>{ const t=e.target, k=t.dataset.imp; if(!k||!IMP) return;
+    if(k==='sheet'){ IMP.si=+t.value; IMP.rows=IMP.sheets[IMP.si].rows; impGuess(); }
+    else if(k==='name'){ IMP.nameCol=+t.value; IMP.map={}; impHead(); }
+    else if(k==='val') IMP.valCol=+t.value; else if(k==='tip') IMP.tipCol=+t.value; else if(k==='dec') IMP.decMode=t.value;
+    else if(k==='clear'){ IMP.clear=t.checked; return; }
+    else if(k==='link'){ if(t.value) IMP.map[t.dataset.n]=t.value; else delete IMP.map[t.dataset.n]; }
+    renderImport(); });
+  /* een bestand op het venster slepen: Excel en CSV gaan naar het inladen, andere bestanden openen niet per ongeluk in de browser */
+  const dragFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).indexOf('Files')>-1;
+  window.addEventListener('dragover', e=>{ if(!dragFiles(e)) return; e.preventDefault(); const d=$('.drop'); if(d) d.classList.add('over'); });
+  window.addEventListener('dragleave', e=>{ if(!e.relatedTarget){ const d=$('.drop'); if(d) d.classList.remove('over'); } });
+  window.addEventListener('drop', e=>{ if(!dragFiles(e)) return; e.preventDefault(); const d=$('.drop'); if(d) d.classList.remove('over'); const f=e.dataTransfer.files[0]; if(!f) return;
+    if(/\.(xlsx|xlsm|xls|csv|tsv|txt)$/i.test(f.name)) importFile(f); else toast('Sleep hier een Excel- of CSV-bestand met cijfers naartoe.'); });
+  window.addEventListener('scroll', ()=>{ const se=document.scrollingElement||document.documentElement; if(matchMedia('(min-width:901px)').matches && (se.scrollTop||se.scrollLeft)) se.scrollTo(0,0); }, {passive:true});
+  let rt=0; window.addEventListener('resize', ()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(!FORMATS[fmtKey].inter) refresh(); },120); });
+}
+function drawFmt(){ const small=k=>{ const f=FORMATS[k], m=14; return '<i class="rt" style="width:'+Math.round(f.lw>=f.lh?m:m*f.lw/f.lh)+'px;height:'+Math.round(f.lh>=f.lw?m:m*f.lh/f.lw)+'px"></i>'; }, b=k=>'<button type="button" data-fmt="'+k+'" aria-pressed="'+(fmtKey===k)+'" class="'+(fmtKey===k?'on':'')+'">'+(FORMATS[k].inter?ui(k):small(k))+FORMATS[k].label+'</button>'; $('#fmtA').innerHTML=['desktop','mobile'].map(b).join(''); $('#fmtB').innerHTML=['f169','f45','f11','f916'].map(b).join(''); }
+
+/* ---------- start ---------- */
+async function boot(){
+  try{
+    if(BUNDLE){ GEO=BUNDLE.geo; ASSETS=BUNDLE.assets; RTSRC=$('#src-rt').textContent; STSRC=$('#src-street').textContent; }
+    else { const [geo, assets, rt, st] = await Promise.all([fetch('geo.json').then(r=>r.json()), fetch('assets.json').then(r=>r.json()), fetch('rt.js').then(r=>r.text()), fetch('street.js').then(r=>r.text())]); GEO=geo; ASSETS=assets; RTSRC=rt; STSRC=st; }
+    LOGO={blue:ASSETS.logoBlue, white:ASSETS.logoWhite};
+  }catch(e){ $('#boot').textContent='De kaartgegevens konden niet worden geladen. Ververs de pagina om het opnieuw te proberen.'; return; }
+  GEO.byCode={}; GEO.gem.concat(GEO.prov,GEO.wijk).forEach(f=>GEO.byCode[f.c]=f); GEO.provName={}; GEO.prov.forEach(p=>GEO.provName[p.c]=p.n); { const o=RK.decode(GEO.byCode.PV23)._b; GEO.ovbb=[o[0],o[1],o[2],o[3]]; }
+  ovSet=new Set(GEO.gem.filter(g=>g.p==='PV23').map(g=>g.c)); twSet=new Set(GEO.gem.filter(g=>g.p==='PV23'&&TWENTE.indexOf(g.n)>-1).map(g=>g.c));
+  $('#logo').src=LOGO.white;
+  $('#btnUndo').innerHTML=ui('undo')+'<span class="tx">Ongedaan maken</span>'; $('#btnUndo').setAttribute('aria-label','Ongedaan maken'); $('#btnUndo').dataset.tip=MOD+'Z'; $('#btnRedo').innerHTML=ui('redo'); $('#btnRedo').dataset.tip='Opnieuw, '+(MOD==='⌘'?'⇧⌘Z':'Ctrl+Shift+Z'); $('#btnNew').innerHTML=ui('plus')+'<span class="tx">Nieuw</span>'; $('#btnNew').setAttribute('aria-label','Nieuwe kaart'); $('#btnOpen').innerHTML=ui('folder')+'<span class="tx">Mijn kaarten</span>'; $('#btnOpen').setAttribute('aria-label','Mijn kaarten'); $('#btnSave').dataset.tip='Bewaren in Mijn kaarten, '+MOD+'S'; tips.bind();
+  if(!ASSETS.fonts) $('#fontw').hidden=hasFont('Roobert');
+  else try{ await Promise.all([400,500,600,700].map(w=>{ const ff=new FontFace('Roobert','url(data:font/woff2;base64,'+ASSETS.fonts[w]+')',{weight:String(w)}); document.fonts.add(ff); return ff.load(); })); }catch(e){}
+  if(window.claude && window.claude.use) window.claude.use('downloads').then(d=>{ downloads=d; }).catch(()=>{});
+  drawFmt(); bind();
+  const draft=ls(LS_DRAFT); let ok=false; if(draft&&draft.scope&&draft.text){ try{ load(draft); ok=true; }catch(e){} } if(!ok){ load(blank('choro')); openNew(); }
+}
+boot();
+})();
+</script>
+</body>
+</html>

@@ -54,6 +54,7 @@ jobs:
         run: |
           node --check src/render.js
           node --check src/app.js
+          for f in src/kaartenmaker/*.js; do node --check "$f"; done
           for f in api/*.js; do node --check "$f"; done
 
       - name: Geen NUL-bytes in de broncode
@@ -73,12 +74,14 @@ jobs:
         run: node test/15-api.js
 
       - name: Opnieuw bouwen
-        run: python3 build/build_app.py
+        run: |
+          python3 build/build_app.py
+          python3 build/build_kaartenmaker.py
 
       - name: Staat het gepubliceerde bestand gelijk aan de bron?
         run: |
-          if ! git diff --exit-code -- index.html dist/; then
-            echo "::error::index.html en dist/ lopen achter op src/ en data/."
-            echo "Draai lokaal 'python3 build/build_app.py' en commit het resultaat."
+          if ! git diff --exit-code -- index.html dist/ kaartenmaker/; then
+            echo "::error::index.html, dist/ of kaartenmaker/ loopt achter op src/ en data/."
+            echo "Draai lokaal 'python3 build/build_app.py' en 'python3 build/build_kaartenmaker.py' en commit het resultaat."
             exit 1
           fi

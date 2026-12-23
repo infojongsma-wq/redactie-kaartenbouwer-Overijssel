@@ -9,6 +9,10 @@ Downloaden, dubbelklikken, klaar. Geen installatie, geen server, geen buildstap,
 geen internetverbinding, geen cookies, geen derde partij. Alles wat je invoert
 blijft op je eigen computer.
 
+> **Er staan twee tools in deze repo.** Alles hieronder gaat over de kaartenbouwer
+> op de voorpagina. De nieuwere **Kaartenmaker** staat ernaast op `/kaartenmaker/`
+> en heeft een eigen hoofdstuk: [De Kaartenmaker](#de-kaartenmaker).
+
 ---
 
 ## Voor de redactie
@@ -289,6 +293,43 @@ kaart maken, exporteren en downloaden; alleen de gedeelde bibliotheek is dicht.
 
 Het inrichten (database koppelen, wachtwoord zetten) staat in
 [`docs/VERCEL.md`](docs/VERCEL.md).
+
+### De Kaartenmaker
+
+Een tweede, losstaande tool op `/kaartenmaker/`, ook als los bestand:
+[`dist/kaartenmaker-overijssel.html`](dist/kaartenmaker-overijssel.html). Hij werkt in
+zes stappen (kaart, tekst, data, stijl, animatie, publiceren) en kan een paar dingen
+die de voorpagina niet heeft: Excel en CSV inladen, straat- en routekaarten,
+animaties als MP4 of als doorzichtige PNG-reeks, en interactieve kaarten om in een
+artikel te zetten.
+
+```
+kaartenmaker/index.html              dit serveert Vercel op /kaartenmaker/
+dist/kaartenmaker-overijssel.html    hetzelfde bestand, om te downloaden
+src/kaartenmaker/index.html          schil, huisstijl, bediening en export
+src/kaartenmaker/rt.js               tekent de kaart (SVG); gaat mee in interactieve kaarten
+src/kaartenmaker/street.js           straatkaart (MapLibre)
+data/kaartenmaker/geo.json           grenzen, wegen, rivieren en plaatsen
+data/kaartenmaker/logo.json          het logo in blauw en wit
+build/build_kaartenmaker.py          src + data -> kaartenmaker/ en dist/
+```
+
+Na een wijziging: `python3 build/build_kaartenmaker.py`, en commit beide bestanden.
+
+Wat anders is dan bij de voorpagina:
+
+- **De bibliotheek is niet gedeeld.** *Mijn kaarten* staat in de browser van de
+  redacteur, ook op de website. Doorgeven gaat met een projectbestand (stap 6, Delen).
+  De twee tools lezen elkaars kaarten niet, en hun opslag zit elkaar niet in de weg.
+- **Straatkaarten en MP4 gebruiken internet.** De straatkaart haalt tegels bij
+  OpenFreeMap en software bij unpkg, adressen komen van PDOK, routes van
+  routing.openstreetmap.de, en de MP4-software van jsdelivr. Al het andere werkt
+  zonder verbinding.
+- **Roobert zit er niet in**, net als bij de voorpagina: het moet op de computer
+  staan, anders verschijnt een waarschuwing en gebruikt de kaart Arial. Voor PNG, SVG
+  en video is dat genoeg. Een *interactieve* kaart gebruikt het lettertype van de
+  lezer, en die ziet dus Arial. Het bouwscript stopt als er toch een lettertype in
+  de uitvoer belandt.
 
 ### Twee dingen die niet vanzelf spreken
 

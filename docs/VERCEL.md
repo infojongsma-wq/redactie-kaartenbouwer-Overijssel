@@ -70,6 +70,17 @@ de sleutel van de sessie beland. De code werkte — hij was consequent met
 zichzelf — maar deed niet wat er stond, en `grep` hield het bestand voor een
 binair bestand. Zoiets wil je niet nog eens per ongeluk meenemen.
 
+## De Kaartenmaker op /kaartenmaker/
+
+Naast de voorpagina staat er een tweede tool in de map `kaartenmaker/`. Die werkt
+volgens dezelfde afspraak: `build/build_kaartenmaker.py` schrijft
+`kaartenmaker/index.html` (voor Vercel) en `dist/kaartenmaker-overijssel.html`
+(om te downloaden), byte voor byte gelijk. Vercel serveert de map vanzelf; er is
+niets extra in te stellen. De controle hierboven bewaakt ook dit bestand.
+
+De database en het wachtwoord horen bij de voorpagina. De Kaartenmaker gebruikt ze
+niet en bewaart kaarten in de browser.
+
 ## Caching
 
 `vercel.json` zet op alles `Cache-Control: public, max-age=0,
