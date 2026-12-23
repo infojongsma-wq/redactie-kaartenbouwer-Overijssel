@@ -508,7 +508,9 @@ function compose(cfg, pack, W, H, o) {
   if (sc && show.legend !== false) { var lg = legend(sc, cfg, T, pad, y + 8, txW); hs += lg.svg; y += 8 + lg.h; }
   if (y > pad) y += small ? 6 : 10;
   // voet
-  var src = []; if (tx.source) src.push(/^bron/i.test(tx.source) ? tx.source : 'Bron: ' + tx.source); if (tx.credit) src.push(tx.credit); if (cfg.type === 'street') src.push('Kaartdata © OpenStreetMap');
+  var src = []; if (tx.source) src.push(/^bron/i.test(tx.source) ? tx.source : 'Bron: ' + tx.source); if (tx.credit) src.push(tx.credit); 
+  /* verplicht en daarom geen instelling: de grenzen komen uit de CBS-gebiedsindelingen (CC BY 4.0, CBS en Kadaster), de straatkaart uit OpenStreetMap */
+  if (!o.kaal) src.push(cfg.type === 'street' ? 'Kaartdata © OpenStreetMap' : 'Kaartdata: CBS/Kadaster');
   var logoOn = show.logo !== false && o.logo, lh = small ? 19 : 23, lw = lh * 2000 / 691, fw = side ? txW : W - 2 * pad - (logoOn ? lw + 18 : 0);
   var fl = src.length ? wrap(src.join('  ·  '), 11.5, 400, fw) : []; if (tx.note) fl = fl.concat(wrap(tx.note, 11.5, 400, fw));
   var fth = Math.max(fl.length * 16, logoOn ? lh : 0), fh = fth ? fth + (small ? 12 : 14) + pad * 0.8 : pad * 0.5;

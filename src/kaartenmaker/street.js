@@ -19,8 +19,15 @@ function load() {
   if (!loading) loading = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = CONF.lib; s.onload = function () { window.maplibregl ? ok() : no(new Error('maplibre')); }; s.onerror = function () { loading = null; no(new Error('maplibre')); }; document.head.appendChild(s); });
   return loading;
 }
-/* Kan deze omgeving de kaarttegels bereiken? */
-function available() { return load().then(function () { return fetch(CONF.tilejson).then(function (r) { if (!r.ok) throw new Error('tiles'); return true; }); }); }
+/* MapLibre tekent met WebGL. Staat dat uit, dan blijft de kaart wit; liever een melding */
+var gl = null;
+function webgl() {
+  if (gl) return gl;
+  try { var c = document.createElement('canvas'), x = c.getContext('webgl2') || c.getContext('webgl'), e = x && x.getExtension('WEBGL_lose_context'); gl = !!x; if (e) e.loseContext(); } catch (er) { gl = false; }
+  return gl;
+}
+/* Kan deze omgeving de kaart tekenen en de kaarttegels bereiken? */
+function available() { return load().then(function () { if (!webgl()) throw new Error('webgl'); return fetch(CONF.tilejson).then(function (r) { if (!r.ok) throw new Error('tiles'); return true; }); }); }
 function css() { if (!document.getElementById('rk-css')) { var a = document.createElement('style'); a.id = 'rk-css'; a.textContent = RK.CSS; document.head.appendChild(a); } if (!document.getElementById('rk-css-st')) { var b = document.createElement('style'); b.id = 'rk-css-st'; b.textContent = CSS; document.head.appendChild(b); } }
 function defaults() { return { view: { lon: 6.0944, lat: 52.5125, zoom: 13.2 }, layers: { roads: true, roadLabels: true, paths: false, green: true, water: true, rail: true, buildings: true, built: true, places: true, borders: false } }; }
 
@@ -94,6 +101,7 @@ function projOf(map, ox, oy) { var c = map.getCenter(); return { X: function (lo
 function mount(el, cfg, o) {
   o = o || {}; css();
   if (!window.maplibregl) { el.innerHTML = '<div class="rk-msg">De kaart kan niet worden geladen. Controleer de internetverbinding.</div>'; return { update: function () {}, destroy: function () {}, fail: true }; }
+  if (!webgl()) { el.innerHTML = '<div class="rk-msg">Deze kaart kan hier niet worden getoond, omdat WebGL uit staat in deze browser. Open de pagina in een andere browser of op een ander apparaat.</div>'; return { update: function () {}, destroy: function () {}, fail: true }; }
   el.innerHTML = '<div class="rk-w rk-st"><div class="rk-mapbox"></div><div class="rk-s"></div><svg class="rk-ovs" xmlns="http://www.w3.org/2000/svg"></svg><div class="rk-tip" role="status"></div><div class="rk-z"><button type="button" data-z="in" aria-label="Inzoomen">+</button><button type="button" data-z="out" aria-label="Uitzoomen">−</button><button type="button" data-z="play" aria-label="Animatie opnieuw afspelen" title="Opnieuw afspelen">↻</button></div><div class="rk-sr"></div></div>';
   var w = el.firstChild, box = w.firstChild, host = box.nextSibling, ovs = host.nextSibling, tip = ovs.nextSibling, zb = tip.nextSibling, sr = w.lastChild, fr, raf = 0, dead = false, pinned = null, key = styleKey(cfg), drag = null, animT = null;
   var pl = RK.player(function () { return cfg; }, function (t) { setTime(t); });

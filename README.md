@@ -325,6 +325,10 @@ tonen* uit, dan stoppen ook rivieren en snelwegen bij de grens van het gebied.
 
 Wat anders is dan bij de kaartenbouwer:
 
+- **De bronregel is anders.** De grenzen komen uit de CBS-gebiedsindelingen en niet uit
+  de bestanden van de kaartenbouwer. Daarom staat er vast *Kaartdata: CBS/Kadaster* onder
+  elke kaart, en *Kaartdata © OpenStreetMap* onder een straatkaart. Zie
+  [Bronnen en licentie](#bronnen-en-licentie).
 - **De bibliotheek is niet gedeeld.** *Mijn kaarten* staat in de browser van de
   redacteur, ook op de website. Doorgeven gaat met een projectbestand (stap 6, Delen).
   De twee tools lezen elkaars kaarten niet, en hun opslag zit elkaar niet in de weg.
@@ -333,6 +337,8 @@ Wat anders is dan bij de kaartenbouwer:
   OpenFreeMap en software bij unpkg, adressen komen van PDOK, routes van
   routing.openstreetmap.de, en de MP4-software van jsdelivr. Al het andere werkt
   zonder verbinding.
+- **De straatkaart heeft WebGL nodig.** Staat dat uit op een computer, dan zegt de tool
+  dat, met wat je eraan kunt doen.
 - **Roobert zit er niet in**, net als bij de kaartenbouwer: het moet op de computer
   staan, anders verschijnt een waarschuwing en gebruikt de kaart Arial. Voor PNG, SVG
   en video is dat genoeg. Een *interactieve* kaart gebruikt het lettertype van de
@@ -440,3 +446,13 @@ bronvermelding vereist — herverpakt als TopoJSON in het npm-pakket
 [`world-atlas`](https://www.npmjs.com/package/world-atlas) (ISC, zie
 `bron/world-atlas-LICENSE`). Bijwerken gaat met `npm pack world-atlas@2`; leg
 `countries-10m.json` uit het pakket in `bron/` en draai `build_buitenland.py`.
+
+De **Kaartenmaker** gebruikt eigen kaartdata (`data/kaartenmaker/geo.json`):
+
+- gemeente-, provincie- en wijkgrenzen: **CBS Gebiedsindelingen**, via PDOK en
+  [`cartomap/nl`](https://github.com/cartomap/nl), CC BY 4.0. Het CBS vraagt om het CBS
+  én het Kadaster te vermelden; de tool doet dat vanzelf;
+- wegen, rivieren en buitenland: **Natural Earth 1:10m**, public domain;
+- plaatsen: **Wikidata**, via het npm-pakket `@geomelon/netherlands` (CC0). De
+  inwonertallen in Overijssel komen uit TOP10NL (Kadaster).
+

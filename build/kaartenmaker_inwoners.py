@@ -4,7 +4,7 @@ Zet de inwonertallen van de Overijsselse plaatsen in de kaartdata van de Kaarten
 
     python3 build/kaartenmaker_inwoners.py   ->   data/kaartenmaker/geo.json
 
-`geo.json` haalt zijn plaatsen uit GeoNames. Daar ontbreekt het inwonertal van onder
+`geo.json` haalt zijn plaatsen uit Wikidata. Daar ontbreekt het inwonertal van onder
 meer Deventer en Almelo, en bij Hardenberg staat het getal van de hele gemeente. Dit
 script neemt daarom de cijfers per kern over uit data/plaatsen_overijssel.json
 (Kadaster/PDOK, TOP10NL). Alleen woonkernen krijgen een getal; al het andere in

@@ -9,7 +9,10 @@ const bestand = __dirname + '/../dist/kaartenmaker-overijssel.html';
    die bij een transparante ondergrond ook echt doorzichtig is. Bij stap 1: de keuze
    voor plaatsnamen, en rivieren en wegen die zonder omgeving binnen het gebied blijven.
    Verwacht: 3 gemeenten, Dalfsen 1,6, een afwijking van 0 px en alfa 0; precies de
-   gekozen plaatsen; en zonder omgeving hooguit een paar px buiten het gebied. */
+   gekozen plaatsen; en zonder omgeving hooguit een paar px buiten het gebied. Verder:
+   de vermelding van de kaartdata blijft staan als je alle tekst weghaalt, een klik op
+   de uitleg bij Gemeentenamen verandert niets, en Opslaan blijft in een smal venster
+   in beeld. */
 (async () => {
   const browser = await chromium.launch(process.env.KB_CHROME ? { executablePath: process.env.KB_CHROME } : {});
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage();
@@ -25,6 +28,14 @@ const bestand = __dirname + '/../dist/kaartenmaker-overijssel.html';
 
   const namen = () => page.evaluate(() => [...document.querySelectorAll('#mapHost svg circle[r="2.8"] + text')].map(t => t.textContent).join(', '));
   for (const v of ['zwolle', 'vier', 'tien']) { await page.selectOption('#f-show-places', v); await page.waitForTimeout(200); console.log(('plaatsen ' + v).padEnd(19) + ':', await namen()); }
+  await page.click('.fh:has-text("Deze gaan uit")');
+  console.log('klik op uitleg     : gemeentenamen', (await kaart()).show.areaLabels);
+  await page.click('[data-step="1"]'); await page.fill('#f-text-credit', ''); await page.waitForTimeout(200);
+  console.log('voet zonder tekst  :', await page.evaluate(() => [...document.querySelectorAll('#mapHost svg text')].map(t => t.textContent).filter(t => /Kaartdata/.test(t)).join()));
+  await page.fill('#f-text-credit', 'Kaart: RTV Oost'); await page.click('[data-step="0"]');
+  await page.setViewportSize({ width: 1040, height: 900 }); await page.waitForTimeout(150);
+  console.log('Opslaan op 1040 px :', await page.evaluate(() => document.querySelector('#btnSave').getBoundingClientRect().right <= innerWidth ? 'in beeld' : 'BUITEN BEELD'));
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(150);
   await page.selectOption('#f-show-places', 'eigen'); await page.waitForTimeout(200);
   await page.fill('#plQ', 'giethoorn'); await page.click('#plList label'); await page.click('#plChips button'); await page.waitForTimeout(200);
   console.log('zelf gekozen       :', await namen());
