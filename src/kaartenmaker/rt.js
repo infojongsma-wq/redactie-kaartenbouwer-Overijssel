@@ -435,6 +435,8 @@ function dline(flat, bb) {
   for (var i = 0; i < flat.length; i += 2) { x += flat[i]; y += flat[i + 1]; a[i] = x / 1e4; a[i + 1] = y / 1e4; if (bb) { if (a[i] < bb[0]) bb[0] = a[i]; if (a[i] > bb[2]) bb[2] = a[i]; if (a[i + 1] < bb[1]) bb[1] = a[i + 1]; if (a[i + 1] > bb[3]) bb[3] = a[i + 1]; } }
   return a;
 }
+/* een rivier of weg: compact opgeslagen (g) of al bijgesneden tot lengte- en breedtegraden (l) */
+function lijn(r) { return r.l || r._l || (r._l = dline(r.g)); }
 function dpolys(g, store) { if (!store._d) store._d = g.map(function (poly) { return poly.map(function (fl) { return dline(fl); }); }); return store._d; }
 
 /* ---------- data → kleur ---------- */
@@ -549,7 +551,7 @@ function compose(cfg, pack, W, H, o) {
   }
   // gebieden
   var hl = (cfg.hl && cfg.hl.codes) || [], hk = (cfg.hl && cfg.hl.color) || 'blauw', hlc = (!clr && P[hk] === T.bg) || P[hk] === T.area ? T.accent : P[hk] || T.accent, thin = focus.length > 120, areaFill = {}, ad = '', ids = [];
-  var rvD = show.rivers && pack.rivers ? pack.rivers.map(function (r) { return ring(r._l || (r._l = dline(r.g))); }).join('') : '', rdOn = !!(show.roads && pack.roads);
+  var rvD = show.rivers && pack.rivers ? pack.rivers.map(function (r) { return ring(lijn(r)); }).join('') : '', rdOn = !!(show.roads && pack.roads);
   var dual = !o.slot && (rvD || rdOn) && !!(T.aRoad || T.aRiver), refs = dual || (T.edge && ctxOn);
   var stS = o.slot ? streetSurface(T) : null;
   function featAt(lon, lat) { for (var i = 0; i < focus.length; i++) { var f = focus[i], b = f._b; if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue; if (inPolys(f._r, lon, lat)) return f; } return null; }
@@ -573,7 +575,7 @@ function compose(cfg, pack, W, H, o) {
   /* rivieren en wegen: in de omgeving en in het gebied elk in een kleur die daar zichtbaar is */
   function lijnen(rc, dc) {
     var q = ''; if (rvD) q += '<path d="' + rvD + '" fill="none" stroke="' + rc + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>';
-    if (rdOn) [2, 1].forEach(function (t) { q += '<path d="' + pack.roads.filter(function (r) { return r.t === t; }).map(function (r) { return ring(r._l || (r._l = dline(r.g))); }).join('') + '" fill="none" stroke="' + dc + '" stroke-width="' + (t === 1 ? 1.5 : 0.9) + '" stroke-linejoin="round" pointer-events="none"/>'; });
+    if (rdOn) [2, 1].forEach(function (t) { q += '<path d="' + pack.roads.filter(function (r) { return r.t === t; }).map(function (r) { return ring(lijn(r)); }).join('') + '" fill="none" stroke="' + dc + '" stroke-width="' + (t === 1 ? 1.5 : 0.9) + '" stroke-linejoin="round" pointer-events="none"/>'; });
     return q;
   }
   if (rvD || rdOn) { g += lijnen(T.river, T.road); if (dual && uses) g += '<g clip-path="url(#' + uid + 'ca)">' + lijnen(T.aRiver || T.river, T.aRoad || T.road) + '</g>'; }
@@ -589,13 +591,56 @@ function compose(cfg, pack, W, H, o) {
       symSvg += '<circle class="rk-a" data-c="' + d.f.c + '" cx="' + X(d.f.x[0]).toFixed(1) + '" cy="' + Y(d.f.x[1]).toFixed(1) + '" r="' + (Math.max(2, Math.sqrt(d.v / sc.max) * maxR) * (sy < 1 ? Math.max(0.05, eback(sy)) : 1)).toFixed(1) + '" fill="' + scol + '" fill-opacity=".8" stroke="' + T.area + '" stroke-width="1"/>';
     });
   }
+  /* plaatsnamen. Zelf gekozen plaatsen gaan vóór gebiedsnamen en krijgen acht plekken rond de stip; de automatische namen vullen op wat vrij is */
+  var eigen = typeof show.places === 'string', missed = [], used = {};
+  function plaatsen() {
+    if (!(A.la > 0 && show.places && pack.places)) return;
+    var maxN = eigen ? 1e3 : Math.min(34, Math.round(mw * mh / 8500)), n = 0, focusCodes = null, todo = [], fz = eigen ? (small ? 11.5 : 13) : 11, q = fz / 11;
+    if (!ctxOn) { focusCodes = {}; focus.forEach(function (f) { focusCodes[f.p && f.c.indexOf('WK') === 0 ? f.p : f.c] = 1; }); }
+    pack.places.forEach(function (pl) {
+      var ppx = X(pl[1]), ppy = Y(pl[2]), uit = ppx < mx + 6 || ppx > mx + mw - 6 || ppy < my + 6 || ppy > my + mh - 6;
+      if (uit || (focusCodes && !focusCodes[pl[4]] && !featAt(pl[1], pl[2]))) { if (eigen && (!uit || view.k <= 1)) missed.push([pl[0], 'uit']); return; }
+      if (eigen && mk.some(function (m) { return m.label !== false && String(m.name || '').toLowerCase() === pl[0].toLowerCase(); })) return;
+      todo.push([pl, ppx, ppy]); if (eigen) boxes.push([ppx - 3, ppy - 3, ppx + 3, ppy + 3]);
+    });
+    /* een plek naast de stip. De naam mag niet over een grens lopen naar een vlak waar de tekstkleur niet past */
+    function zoek(d) {
+      var px = d[1], py = d[2], pw = tw(d[0][0], fz, eigen ? 600 : 500), ink = at(d[0][1], d[0][2]).ink, up = 8 * q, dn = 6 * q, h = up + dn, r = null;
+      var plek = [[px + 5, py - up, px + 7 + pw, py + dn], [px - 7 - pw, py - up, px - 5, py + dn]];
+      if (eigen) plek.push([px - pw / 2 - 1, py - 5 - h, px + pw / 2 + 1, py - 5], [px - pw / 2 - 1, py + 5, px + pw / 2 + 1, py + 5 + h], [px + 3, py - 3 - h, px + 5 + pw, py - 3], [px + 3, py + 3, px + 5 + pw, py + 3 + h], [px - 5 - pw, py - 3 - h, px - 3, py - 3], [px - 5 - pw, py + 3, px - 3, py + 3 + h]);
+      plek.forEach(function (b) { if (!r && free(b) && atPx(b[0] < px ? b[0] + 1 : b[2] - 1, eigen ? (b[1] + b[3]) / 2 : py).ink === ink) r = b; });
+      if (!r && eigen) plek.forEach(function (b) { if (!r && free(b)) r = b; });
+      return r;
+    }
+    function naam(d, b) {
+      var ps = at(d[0][1], d[0][2]); used[d[0][0].toLowerCase()] = 1;
+      labels += '<circle cx="' + d[1].toFixed(1) + '" cy="' + d[2].toFixed(1) + '" r="' + (eigen ? 2.8 : 2.3) + '" fill="' + ps.ink + '" stroke="' + ps.bg + '" stroke-width="1"/><text x="' + b[0].toFixed(1) + '" y="' + (b[1] + 11.8 * q).toFixed(1) + '" font-size="' + fz + '" font-weight="' + (eigen ? 600 : 500) + '" fill="' + ps.ink + '" stroke="' + ps.bg + '" stroke-width="' + (eigen ? 3 : 2.5) + '" stroke-linejoin="round" paint-order="stroke"' + (eigen ? '' : ' opacity=".9"') + '>' + esc(d[0][0]) + '</text>';
+    }
+    if (!eigen) {
+      todo.forEach(function (d) {
+        if (n >= maxN || used[d[0][0].toLowerCase()]) return; var b = zoek(d), stip = [d[1] - 3, d[2] - 3, d[1] + 3, d[2] + 3];
+        if (b && free(stip)) { boxes.push(b, stip); n++; naam(d, b); }
+      });
+      return;
+    }
+    /* gekozen plaatsen moeten er allemaal op: past er een niet, dan begint de volgende poging met die plaats */
+    var vrij = boxes.length, beste = null;
+    for (var poging = 0; poging < 12 && !(beste && !beste.mis.length); poging++) {
+      var op = [], mis = []; boxes.length = vrij;
+      todo.forEach(function (d) { var b = zoek(d); if (b) { boxes.push(b); op.push([d, b]); } else mis.push(d); });
+      if (!beste || mis.length < beste.mis.length) beste = { op: op, mis: mis };
+      todo = mis.concat(todo.filter(function (d) { return mis.indexOf(d) < 0; }));
+    }
+    boxes.length = vrij; beste.op.forEach(function (d) { boxes.push(d[1]); naam(d[0], d[1]); }); beste.mis.forEach(function (d) { missed.push([d[0][0], 'vol']); });
+  }
+  if (eigen) plaatsen();
   // gebiedslabels
-  var al = show.areaLabels || 'auto', lfs = small ? 10 : 11.5, used = {};
+  var al = show.areaLabels || 'auto', lfs = small ? 10 : 11.5;
   if (A.la > 0 && (al !== 'none' || show.valueLabels || hl.length)) {
     focus.slice().sort(function (a, b) { return (hl.indexOf(b.c) > -1) - (hl.indexOf(a.c) > -1) || (b._b[2] - b._b[0]) * (b._b[3] - b._b[1]) - (a._b[2] - a._b[0]) * (a._b[3] - a._b[1]); }).forEach(function (f) {
       var isHl = hl.indexOf(f.c) > -1; if (al === 'none' && !show.valueLabels && !isHl) return;
       var name = f.n.replace(/ \(.*\)$/, ''), v = rowVal(cfg, f.c), nv = parseNum(v), vl = show.valueLabels && v != null ? (isNaN(nv) ? v : fmt(nv, cfg)) : '', px = X(f.x[0]), py = Y(f.x[1]);
-      var l1 = al === 'none' && !isHl ? '' : name, w = Math.max(l1 ? tw(l1, lfs, 600) : 0, vl ? tw(vl, lfs + 1, 700) : 0), hh = (l1 ? lfs + 2 : 0) + (vl ? lfs + 3 : 0);
+      var l1 = (al === 'none' && !isHl) || (eigen && used[name.toLowerCase()]) ? '' : name, w = Math.max(l1 ? tw(l1, lfs, 600) : 0, vl ? tw(vl, lfs + 1, 700) : 0), hh = (l1 ? lfs + 2 : 0) + (vl ? lfs + 3 : 0);
       if (!w) return; var aw = (X(f._b[2]) - X(f._b[0]));
       if (al === 'auto' && !isHl && w > aw * 0.86) { if (!vl) return; l1 = ''; w = tw(vl, lfs + 1, 700); hh = lfs + 3; if (w > aw * 0.9) return; }
       var b = [px - w / 2 - 2, py - hh / 2 - 1, px + w / 2 + 2, py + hh / 2 + 1]; if (!free(b)) return; boxes.push(b);
@@ -604,21 +649,7 @@ function compose(cfg, pack, W, H, o) {
       if (vl) labels += '<text x="' + px.toFixed(1) + '" y="' + (yy + lfs + 0.5).toFixed(1) + '" text-anchor="middle" font-size="' + (lfs + 1) + '" font-weight="700" fill="' + tc + '"' + halo + '>' + esc(vl) + '</text>';
     });
   }
-  // plaatsnamen
-  if (A.la > 0 && show.places && pack.places) {
-    var maxN = Math.min(34, Math.round(mw * mh / 8500)), n = 0, focusCodes = null;
-    if (!ctxOn) { focusCodes = {}; focus.forEach(function (f) { focusCodes[f.p && f.c.indexOf('WK') === 0 ? f.p : f.c] = 1; }); }
-    for (var pi = 0; pi < pack.places.length && n < maxN; pi++) {
-      var pl = pack.places[pi], ppx = X(pl[1]), ppy = Y(pl[2]); if (ppx < mx + 6 || ppx > mx + mw - 6 || ppy < my + 6 || ppy > my + mh - 6) continue;
-      if (used[pl[0].toLowerCase()] || (focusCodes && !focusCodes[pl[4]])) continue;
-      var pw = tw(pl[0], 11, 500), ps = at(pl[1], pl[2]), pb = null;
-      /* een plaatsnaam mag niet over een grens lopen naar een vlak waar de tekstkleur niet past */
-      [[ppx + 5, ppy - 8, ppx + 7 + pw, ppy + 6], [ppx - 7 - pw, ppy - 8, ppx - 5, ppy + 6]].forEach(function (q) { if (!pb && free(q) && atPx(q[0] < ppx ? q[0] + 1 : q[2] - 1, ppy).ink === ps.ink) pb = q; });
-      if (!pb) continue;
-      if (!free([ppx - 3, ppy - 3, ppx + 3, ppy + 3])) continue; boxes.push(pb); boxes.push([ppx - 3, ppy - 3, ppx + 3, ppy + 3]); n++; used[pl[0].toLowerCase()] = 1;
-      labels += '<circle cx="' + ppx.toFixed(1) + '" cy="' + ppy.toFixed(1) + '" r="2.3" fill="' + ps.ink + '" stroke="' + ps.bg + '" stroke-width="1"/><text x="' + pb[0].toFixed(1) + '" y="' + (ppy + 3.8).toFixed(1) + '" font-size="11" font-weight="500" fill="' + ps.ink + '" stroke="' + ps.bg + '" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" opacity=".9">' + esc(pl[0]) + '</text>';
-    }
-  }
+  if (!eigen) plaatsen();
   // omgevingslabels
   if (A.la > 0 && ctxOn && pack.ctxLabels) pack.ctxLabels.forEach(function (c) {
     var px = X(c[1]), py = Y(c[2]), w = tw(c[0], 11, 500) * 1.12, b = [px - w / 2, py - 8, px + w / 2, py + 6]; if (!free(b)) return; boxes.push(b);
@@ -646,7 +677,7 @@ function compose(cfg, pack, W, H, o) {
     '<linearGradient id="' + uid + 'f1" x2="0" y2="1"><stop offset="0" stop-color="' + T.bg + '"/><stop offset="1" stop-color="' + T.bg + '" stop-opacity="0"/></linearGradient><linearGradient id="' + uid + 'f3"><stop offset="0" stop-color="' + T.bg + '"/><stop offset="1" stop-color="' + T.bg + '" stop-opacity="0"/></linearGradient><linearGradient id="' + uid + 'f2" x2="0" y2="1"><stop offset="0" stop-color="' + T.bg + '" stop-opacity="0"/><stop offset="1" stop-color="' + T.bg + '"/></linearGradient>' + sm + '</defs>' +
     (o.slot ? (clr ? '' : side ? '<rect width="' + mx + '" height="' + totalH + '" fill="' + T.bg + '"/>' : '<rect width="' + W + '" height="' + my + '" fill="' + T.bg + '"/><rect y="' + (my + mh) + '" width="' + W + '" height="' + (totalH - my - mh) + '" fill="' + T.bg + '"/>') + (o.slotImg ? '<image href="' + o.slotImg + '" x="' + mx + '" y="' + my + '" width="' + mw + '" height="' + mh + '" preserveAspectRatio="none"/>' : o.slotFill ? '<rect x="' + mx + '" y="' + my + '" width="' + mw + '" height="' + mh + '" fill="' + o.slotFill + '"/>' : '') : clr ? '' : '<rect width="' + W + '" height="' + totalH + '" fill="' + T.bg + '"/>') +
     '<g class="rk-map" clip-path="url(#' + uid + 'c)">' + (o.slot || (clr && !o.live) ? '' : '<rect class="rk-bg" x="' + mx + '" y="' + my + '" width="' + mw + '" height="' + mh + '"' + (clr ? ' fill="none" pointer-events="all"' : ' fill="' + T.bg + '"') + '/>') + (soft ? '<g mask="url(#' + uid + 'm)">' : '') + g + symSvg + (A.la > 0 ? '<g' + (A.la < 1 ? ' opacity="' + A.la.toFixed(2) + '"' : '') + '>' + labels.replace(/<text /g, '<text pointer-events="none" ') + '</g>' : '') + (soft ? '</g>' : '') + fade + (A.la > 0 ? inset : '') + shSvg + mkSvg + furn + '</g>' + hs + ft + '</svg>';
-  return { svg: svg, h: totalH, w: W, map: [mx, my, mw, mh], toLL: toLL, X: X, Y: Y, scale: sc, theme: T };
+  return { svg: svg, missed: missed, h: totalH, w: W, map: [mx, my, mw, mh], toLL: toLL, X: X, Y: Y, scale: sc, theme: T };
 }
 
 /* ---------- interactief ---------- */
@@ -733,5 +764,5 @@ function mount(el, cfg, pack, o) {
   if (o.autoplay && cfg.anim && cfg.anim.on && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) { if (window.IntersectionObserver) { var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); pl.play(); } }, { threshold: 0.35 }); io.observe(el); } else pl.play(); }
   return { update: function (c, p, opt) { cfg = c; pack = p; if (opt) for (var k in opt) o[k] = opt[k]; pinned = null; tip.className = 'rk-tip'; render(); table(); }, resetView: function () { view.k = 1; view.x = view.y = 0; }, setTime: function (t) { animT = t; render(); }, last: function () { return last; }, destroy: function () { dead = true; pl.stop = function () {}; cancelAnimationFrame(raf); if (ro) ro.disconnect(); el.innerHTML = ''; } };
 }
-window.RTVKaart = { themeOf: themeOf, ICON_GROUPS: ICON_GROUPS, timeline: timeline, animState: animState, player: player, svgImage: svgImage, eio: eio, overlay: overlay, grab: grab, ICONS: ICONS, CSS: CSS, fmtKm: fmtKm, tipHtml: null, compose: compose, mount: mount, THEMES: THEMES, RAMPS: RAMPS, P: P, CATS: CATS, parseNum: parseNum, fmt: fmt, ramp: ramp, buildScale: buildScale, decode: decode, esc: esc };
+window.RTVKaart = { themeOf: themeOf, ICON_GROUPS: ICON_GROUPS, timeline: timeline, animState: animState, player: player, svgImage: svgImage, eio: eio, overlay: overlay, grab: grab, ICONS: ICONS, CSS: CSS, fmtKm: fmtKm, tipHtml: null, compose: compose, mount: mount, THEMES: THEMES, RAMPS: RAMPS, P: P, CATS: CATS, parseNum: parseNum, fmt: fmt, ramp: ramp, buildScale: buildScale, decode: decode, dline: dline, inPolys: inPolys, esc: esc };
 })();
