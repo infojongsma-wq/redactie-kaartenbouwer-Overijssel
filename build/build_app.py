@@ -7,15 +7,15 @@ buildstap, geen externe verzoeken. Dat betekent ook dat de kaartdata in het
 bestand zelf moet staan — een browser mag vanaf `file://` geen JSON ophalen.
 
     python3 build/build_app.py   ->   dist/kaartenbouwer-overijssel.html
-                                      index.html   (zelfde inhoud)
+                                      kaartenbouwer/index.html   (zelfde inhoud)
 
 Er komen twee bestanden uit, met byte voor byte dezelfde inhoud:
 
 * `dist/kaartenbouwer-overijssel.html` is het bestand om te downloaden en
   lokaal te openen — de naam zegt wat je in handen hebt;
-* `index.html` in de hoofdmap is wat Vercel serveert. Vercel heeft geen
-  instellingen nodig zolang er een index.html in de hoofdmap staat, en zo
-  hoeft er in de cloud dus geen Python te draaien.
+* `kaartenbouwer/index.html` is wat Vercel serveert op /kaartenbouwer/. Op de
+  voorpagina staat de Kaartenmaker, zie build_kaartenmaker.py. In de cloud
+  hoeft geen Python te draaien.
 
 Twee gelijke bestanden kosten in Git niets extra's: objecten worden op
 inhoud opgeslagen, dus beide verwijzen naar dezelfde blob.
@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "src")
 DIST = os.path.join(ROOT, "dist")
 UIT = os.path.join(DIST, "kaartenbouwer-overijssel.html")
-UIT_WEB = os.path.join(ROOT, "index.html")
+UIT_WEB = os.path.join(ROOT, "kaartenbouwer", "index.html")
 
 
 def lees(pad):
@@ -89,6 +89,7 @@ def main():
         sys.exit("Er staan externe verwijzingen in de uitvoer: %s" % extern[:3])
 
     os.makedirs(DIST, exist_ok=True)
+    os.makedirs(os.path.dirname(UIT_WEB), exist_ok=True)
     for pad in (UIT, UIT_WEB):
         with open(pad, "w", encoding="utf-8") as f:
             f.write(html)

@@ -5,19 +5,25 @@ Geen knop, geen handmatige stap, geen wachten.
 
 ## Hoe het werkt
 
-De repo bevat een kant-en-klare `index.html` in de hoofdmap. Dat is
-hetzelfde bestand als `dist/kaartenbouwer-overijssel.html`, byte voor byte —
-`build/build_app.py` schrijft ze allebei tegelijk.
+De repo bevat twee kant-en-klare pagina's:
+
+| Adres | Bestand | Gemaakt door | Zelfde bestand in `dist/` |
+|---|---|---|---|
+| `/` | `index.html` | `build/build_kaartenmaker.py` | `kaartenmaker-overijssel.html` |
+| `/kaartenbouwer/` | `kaartenbouwer/index.html` | `build/build_app.py` | `kaartenbouwer-overijssel.html` |
+
+De Kaartenmaker is de tool op de voorpagina. De kaartenbouwer is de vorige tool en
+blijft bestaan omdat de gedeelde bibliotheek daarbij hoort.
 
 Vercel hoeft daardoor voor de kaart zelf **niets te bouwen**. Het pakt
-`index.html` op en zet die neer. Dat is bewust zo: elke buildstap in de cloud
+die bestanden op en zet ze neer. Dat is bewust zo: elke buildstap in de cloud
 is iets dat kapot kan gaan, en de kaartenbouwer heeft er geen nodig. De
 `package.json` in de hoofdmap staat er alleen voor de API-functies in `api/`;
 er zit geen `build`-script in, dus Vercel installeert wel maar bouwt niet.
 
 De keten is dus:
 
-    aanpassing in src/  ->  build/build_app.py  ->  index.html
+    aanpassing in src/  ->  de twee bouwscripts  ->  index.html, kaartenbouwer/
                         ->  commit + push naar main
                         ->  Vercel ziet de push  ->  live
 
@@ -57,8 +63,8 @@ pull request:
 2. een controle op NUL-bytes in de broncode;
 3. `node test/15-api.js` tegen een echte Postgres — dat is de test die
    probeert zónder wachtwoord bij de kaarten te komen;
-4. `python3 build/build_app.py` opnieuw draaien;
-5. `git diff --exit-code -- index.html dist/`.
+4. beide bouwscripts opnieuw draaien;
+5. `git diff --exit-code -- index.html dist/ kaartenbouwer/`.
 
 Stap 5 is de belangrijke voor de publicatie. Vercel bouwt niet, dus als iemand
 `src/` wijzigt en vergeet het eindbestand mee te committen, zou er een oude
@@ -69,6 +75,12 @@ Stap 2 lijkt vergezocht maar staat er met reden: er is één keer een NUL-byte i
 de sleutel van de sessie beland. De code werkte — hij was consequent met
 zichzelf — maar deed niet wat er stond, en `grep` hield het bestand voor een
 binair bestand. Zoiets wil je niet nog eens per ongeluk meenemen.
+
+## Terug naar de vorige voorpagina
+
+Moet de kaartenbouwer weer op de voorpagina: kies in Vercel bij **Deployments** de
+versie van vóór de wissel en klik **Promote to Production**. Dat werkt meteen en raakt
+de database niet.
 
 ## Caching
 
@@ -88,6 +100,9 @@ en de losse `src/`-bestanden buiten de publicatie. Die horen in de repo thuis,
 maar niet op de website.
 
 ## De gedeelde bibliotheek
+
+Dit hoofdstuk gaat over de kaartenbouwer op `/kaartenbouwer/`. De Kaartenmaker op de
+voorpagina bewaart kaarten in de browser en gebruikt de database niet.
 
 Op Vercel staan de opgeslagen kaarten niet in de browser maar in een database,
 zodat de hele redactie bij dezelfde kaarten kan. Dat vraagt twee dingen: een

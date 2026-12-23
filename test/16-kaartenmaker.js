@@ -1,0 +1,60 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const UIT = (process.env.KB_UIT || '/tmp/kb-testbeelden/')
+if (!fs.existsSync(UIT)) fs.mkdirSync(UIT, { recursive: true });
+const bestand = __dirname + '/../dist/kaartenmaker-overijssel.html';
+
+/* Wat hier getoetst wordt: de Kaartenmaker start leeg, leest een CSV met
+   decimale komma's goed in, plaatst een marker onder de muis, en levert een PNG
+   die bij een transparante ondergrond ook echt doorzichtig is.
+   Verwacht: 3 gemeenten, Dalfsen 1,6, een afwijking van 0 px en alfa 0. */
+(async () => {
+  const browser = await chromium.launch(process.env.KB_CHROME ? { executablePath: process.env.KB_CHROME } : {});
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage();
+  const fouten = [];
+  page.on('console', m => { if (m.type() === 'error') fouten.push('CONSOLE: ' + m.text()); });
+  page.on('pageerror', e => fouten.push('PAGEERROR: ' + e.message));
+  await page.goto('file://' + bestand); await page.waitForTimeout(1000);
+  const kaart = () => page.evaluate(() => JSON.parse(localStorage.getItem('rtvoost-kaart-concept')));
+
+  console.log('start met venster  :', await page.textContent('#dialog h2'));
+  await page.click('[data-blank="choro"]'); await page.waitForTimeout(400);
+  console.log('titel leeg         :', JSON.stringify((await kaart()).text.title));
+
+  await page.click('[data-step="2"]');
+  await page.setInputFiles('#fileCsv', { name: 'proef.csv', mimeType: 'text/csv', buffer: Buffer.from('Gemeente,Percentage\nDalfsen,"1,6"\nEnschede,"3,9"\nHengelo,"2,1"\n') });
+  await page.waitForTimeout(500);
+  await page.click('[data-imp="apply"]'); await page.waitForTimeout(300);
+  let k = await kaart();
+  console.log('ingelezen          :', Object.keys(k.data.rows).length, 'gemeenten, Dalfsen', k.data.rows.GM0148.r, 'met', k.data.dec, 'decimaal');
+
+  await page.click('[data-act="tab"][data-v="locaties"]');
+  // de eerste marker maakt ruimte bovenaan de kaart; daarom meten bij de tweede
+  for (const p of [[1000, 420], [900, 520]]) {
+    await page.click('[data-act="tool"][data-v="marker"]');
+    await page.mouse.click(p[0], p[1]); await page.waitForTimeout(300);
+  }
+  console.log('marker t.o.v. klik :', await page.evaluate(() => {
+    const svg = document.querySelector('#mapHost svg'), r = svg.getBoundingClientRect(), f = r.width / svg.viewBox.baseVal.width;
+    const t = [...document.querySelectorAll('#mapHost [data-m]')].pop().getAttribute('transform').match(/[\d.]+/g).map(Number);
+    return Math.round(Math.hypot(r.left + t[0] * f - 900, r.top + t[1] * f - 520)) + ' px';
+  }));
+
+  await page.click('[data-step="3"]');
+  await page.click('[data-act="theme"][data-v="transp"]'); await page.waitForTimeout(300);
+  await page.screenshot({ path: UIT + 'kaartenmaker-stijl.png' });
+  await page.click('[data-step="5"]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="png"][data-v="f169"]')]);
+  await dl.saveAs(UIT + 'kaartenmaker-transparant.png');
+  const png = 'data:image/png;base64,' + fs.readFileSync(UIT + 'kaartenmaker-transparant.png').toString('base64');
+  console.log('PNG                :', await page.evaluate(async src => {
+    const i = new Image(); i.src = src; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    return i.width + 'x' + i.height + ', alfa in de hoek ' + x.getImageData(3, 3, 1, 1).data[3];
+  }, png));
+
+  console.log('Roobert ontbreekt  :', await page.evaluate(() => document.querySelector('#fontw').hidden ? 'nee' : 'ja, met waarschuwing'));
+  console.log('--- fouten ---'); console.log(fouten.length ? fouten.join('\n') : '(geen)');
+  await browser.close();
+})();
