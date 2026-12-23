@@ -6,8 +6,10 @@ const bestand = __dirname + '/../dist/kaartenmaker-overijssel.html';
 
 /* Wat hier getoetst wordt: de Kaartenmaker start leeg, leest een CSV met
    decimale komma's goed in, plaatst een marker onder de muis, en levert een PNG
-   die bij een transparante ondergrond ook echt doorzichtig is.
-   Verwacht: 3 gemeenten, Dalfsen 1,6, een afwijking van 0 px en alfa 0. */
+   die bij een transparante ondergrond ook echt doorzichtig is. Bij stap 1: de keuze
+   voor plaatsnamen, en rivieren en wegen die zonder omgeving binnen het gebied blijven.
+   Verwacht: 3 gemeenten, Dalfsen 1,6, een afwijking van 0 px en alfa 0; precies de
+   gekozen plaatsen; en zonder omgeving hooguit een paar px buiten het gebied. */
 (async () => {
   const browser = await chromium.launch(process.env.KB_CHROME ? { executablePath: process.env.KB_CHROME } : {});
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage();
@@ -20,6 +22,29 @@ const bestand = __dirname + '/../dist/kaartenmaker-overijssel.html';
   console.log('start met venster  :', await page.textContent('#dialog h2'));
   await page.click('[data-blank="choro"]'); await page.waitForTimeout(400);
   console.log('titel leeg         :', JSON.stringify((await kaart()).text.title));
+
+  const namen = () => page.evaluate(() => [...document.querySelectorAll('#mapHost svg circle[r="2.8"] + text')].map(t => t.textContent).join(', '));
+  for (const v of ['zwolle', 'vier', 'tien']) { await page.selectOption('#f-show-places', v); await page.waitForTimeout(200); console.log(('plaatsen ' + v).padEnd(19) + ':', await namen()); }
+  await page.selectOption('#f-show-places', 'eigen'); await page.waitForTimeout(200);
+  await page.fill('#plQ', 'giethoorn'); await page.click('#plList label'); await page.click('#plChips button'); await page.waitForTimeout(200);
+  console.log('zelf gekozen       :', await namen());
+
+  /* hoe ver steekt een rivier of weg buiten het gebied uit, in beeldpunten van de kaart */
+  const buiten = () => page.evaluate(() => {
+    const svg = document.querySelector('#mapHost svg'), vlak = [...svg.querySelectorAll('path.rk-a')];
+    const pt = svg.createSVGPoint(), binnen = (x, y) => { pt.x = x; pt.y = y; return vlak.some(v => v.isPointInFill(pt)); };
+    let max = 0;
+    svg.querySelectorAll('path[stroke-linejoin="round"][pointer-events="none"][fill="none"]:not(.rk-hl)').forEach(l => {
+      for (let i = 0, n = l.getTotalLength(); i < n; i += 4) { const p = l.getPointAtLength(i); let r = 0; while (r < 60 && ![0, 1, 2, 3, 4, 5, 6, 7].some(h => binnen(p.x + r * Math.cos(h * Math.PI / 4), p.y + r * Math.sin(h * Math.PI / 4)))) r += 2; max = Math.max(max, r); }
+    });
+    return max >= 60 ? 'ver buiten het gebied' : max + ' px buiten het gebied';
+  });
+  await page.click('label:has(#f-show-rivers)'); await page.click('label:has(#f-show-roads)'); await page.waitForTimeout(200);
+  console.log('lijnen met omgeving:', await buiten());
+  await page.click('label:has(#f-show-context)'); await page.waitForTimeout(300);
+  console.log('zonder omgeving    :', await buiten());
+  await page.screenshot({ path: UIT + 'kaartenmaker-zonder-omgeving.png' });
+  await page.click('label:has(#f-show-context)'); await page.selectOption('#f-show-places', 'false');
 
   await page.click('[data-step="2"]');
   await page.setInputFiles('#fileCsv', { name: 'proef.csv', mimeType: 'text/csv', buffer: Buffer.from('Gemeente,Percentage\nDalfsen,"1,6"\nEnschede,"3,9"\nHengelo,"2,1"\n') });

@@ -313,9 +313,15 @@ src/kaartenmaker/street.js           straatkaart (MapLibre)
 data/kaartenmaker/geo.json           grenzen, wegen, rivieren en plaatsen
 data/kaartenmaker/logo.json          het logo in blauw en wit
 build/build_kaartenmaker.py          src + data -> index.html en dist/
+build/kaartenmaker_inwoners.py       zet inwonertallen per kern (Kadaster) in geo.json
 ```
 
 Na een wijziging: `python3 build/build_kaartenmaker.py`, en commit beide bestanden.
+
+**Plaatsnamen** kies je bij stap 1: geen, alleen Zwolle, de vier grote steden, de 10
+grootste plaatsen, zelf kiezen, of automatisch. De top 10 volgt het inwonertal van de
+kern uit `data/plaatsen_overijssel.json`, niet dat van de gemeente. Staat *Omgeving
+tonen* uit, dan stoppen ook rivieren en snelwegen bij de grens van het gebied.
 
 Wat anders is dan bij de kaartenbouwer:
 

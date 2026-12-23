@@ -223,6 +223,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 .chip{background:var(--blauw);color:#fff;border-radius:6px;padding:4px 5px 4px 11px;font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
 .chip button{border:0;background:none;color:#fff;border-radius:4px;width:24px;height:24px;padding:0;display:grid;place-items:center}.chip button .ui{width:14px;height:14px;stroke-width:2.4}.chip button:hover{background:rgba(255,255,255,.22)}.chip button:focus-visible{outline-color:#fff;outline-offset:-2px}
 .checks{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;max-height:230px;overflow:auto;border:1px solid var(--lijn2);border-radius:var(--r1);padding:8px 12px}
+.pick{border:1px solid var(--rand);border-radius:var(--r1);background:#fff;margin:0 0 14px;overflow:hidden}
+.pick summary{display:flex;align-items:center;justify-content:space-between;min-height:42px;padding:0 12px;font-size:14px;font-weight:500;cursor:pointer;list-style:none}.pick summary::-webkit-details-marker{display:none}.pick summary .ui{width:18px;height:18px;color:var(--mute);transition:transform 160ms var(--out)}.pick[open] summary .ui{transform:rotate(180deg)}
+.pick .srch{margin:0 12px 10px}.pick .checks{border:0;border-top:1px solid var(--lijn2);border-radius:0;max-height:252px;overscroll-behavior:contain}.checks small{display:block;color:var(--mute);font-size:12px}.checks p{grid-column:1/-1;margin:8px 0;font-size:13px;color:var(--mute)}
 .checks label{display:flex;gap:8px;align-items:center;font-size:13px;min-height:28px;cursor:pointer}.checks input,.chk input{width:16px;height:16px;margin:0;flex:none}
 /* symbolenset */
 .icsel{display:flex;align-items:center;gap:10px;margin:0 0 14px}
@@ -494,6 +497,8 @@ function base(){ return { v:2, id:uid(), name:'', type:'choro', scope:{region:'o
   text:{title:'', titleColor:'zwart', sub:'', legend:'', source:'', credit:'Kaart: RTV Oost', note:'', alt:''},
   data:{rows:{}, dec:0, pre:'', suf:''}, scale:{ramp:'blauw', mode:'steps', n:5, method:'nice', breaks:'', reverse:false, cat:{}},
   symbol:{color:'blauw', max:30}, hl:{codes:[], color:'blauw'}, markers:[], shapes:[], icons:{}, street:RKS.defaults(), zoomMarkers:false, anim:{on:false, dur:8, cam:'none', build:true, loop:false, motion:'pop'},
+  /* show.places: false = geen, true = automatisch, of een keuze uit PLAATSEN; placeSel = de zelf gekozen plaatsen */
+  placeSel:[],
   show:{context:true, places:false, roads:false, rivers:false, inset:false, areaLabels:'auto', valueLabels:false, legend:true, logo:true, zoom:true, tooltip:true, pan:true, scale:false, north:false, fade:true} }; }
 const TEMPLATES = [
   { name:'Kleurenkaart Overijssel', desc:'Cijfers per gemeente', make(){ const c=base(); c.text.title='Huizen het duurst in Tubbergen en Dalfsen'; c.text.sub='Gemiddelde WOZ-waarde van woningen per gemeente in Overijssel, 2023. Voorbeeldkaart: vervang titel en cijfers door je eigen verhaal.'; c.text.legend='Gemiddelde WOZ-waarde, × € 1.000'; c.text.source='CBS, Regionale kerncijfers 2023'; c.data.rows=realRows(feats('ov'),'woz'); c.scale.method='quant'; return c; } },
@@ -521,6 +526,30 @@ function normalize(c){ const b=base(); for(const k of Object.keys(b)){ if(c[k]==
 /* ---------- geodata ---------- */
 function codesFor(region, sc){ if(region==='ov'||region==='ovgemnl') return ovSet; if(region==='twente') return twSet; if(region==='west') return new Set([...ovSet].filter(c=>!twSet.has(c))); if(region==='custom') return new Set(sc && sc.custom && sc.custom.length ? sc.custom : [...ovSet]); return null; }
 function feats(region, sc){ if(region==='nlprov'||region==='ovnl') return GEO.prov; if(region==='nlgem') return GEO.gem; if(region==='wijk') return GEO.wijk.filter(w=>w.p===((sc&&sc.gm)||'GM0193')); const set=codesFor(region,sc); return GEO.gem.filter(g=>set.has(g.c)); }
+/* plaatsen die je bij stap 1 kunt kiezen */
+const PLAATSEN={ zwolle:['Zwolle'], vier:['Zwolle','Hengelo','Enschede','Deventer'] };
+const placeKey=p=>p[0]+'|'+p[4];
+function chosenKeys(cfg){ const m=cfg.show.places; return m==='eigen'?cfg.placeSel:m==='tien'?GEO.kernen.slice(0,10).map(placeKey):PLAATSEN[m]?GEO.kernen.filter(p=>PLAATSEN[m].indexOf(p[0])>-1).map(placeKey):[]; }
+function chosenPlaces(cfg){ const k=new Set(chosenKeys(cfg)); return GEO.places.filter(p=>k.has(placeKey(p))); }
+/* zonder omgeving stoppen rivieren en wegen bij de grens van het gebied. Een rivier die zelf de grens is, slingert er steeds net buiten:
+   een bocht die terugkomt en binnen tol kilometer van het gebied blijft, blijft daarom staan */
+const trimmed={};
+function trimLines(kind, focus, tol, key){
+  key=kind+key; if(trimmed[key]) return trimmed[key]; focus.forEach(RK.decode);
+  const inside=(x,y)=>focus.some(f=>x>=f._b[0]&&x<=f._b[2]&&y>=f._b[1]&&y<=f._b[3]&&RK.inPolys(f._r,x,y)), KY=1/111.2, KX=KY/0.612, dirs=[0,1,2,3,4,5,6,7].map(i=>[Math.cos(i*Math.PI/4)*KX*tol,Math.sin(i*Math.PI/4)*KY*tol]);
+  const near=p=>[0.33,0.67,1].some(m=>dirs.some(d=>inside(p[0]+d[0]*m,p[1]+d[1]*m))), out=[];
+  GEO[kind].forEach(r=>{
+    const a=RK.dline(r.g), pts=[]; /* hoekpunten plus een tussenpunt per 300 meter, met daarbij of het punt binnen ligt */
+    for(let i=0;i<a.length;i+=2){ if(i){ const x0=a[i-2],y0=a[i-1],n=Math.ceil(Math.hypot((a[i]-x0)/KX,(a[i+1]-y0)/KY)/0.3); for(let j=1;j<n;j++) pts.push([x0+(a[i]-x0)*j/n,y0+(a[i+1]-y0)*j/n,0]); } pts.push([a[i],a[i+1],1]); }
+    pts.forEach(p=>{ p[3]=inside(p[0],p[1]); });
+    for(let i=0;i<pts.length;){ if(pts[i][3]){ i++; continue; } let j=i; while(j<pts.length&&!pts[j][3]) j++; if(i>0&&j<pts.length&&pts.slice(i,j).every(near)) for(let q=i;q<j;q++) pts[q][3]=true; i=j; }
+    const cut=(p,q)=>{ for(let k=0;k<12;k++){ const m=[(p[0]+q[0])/2,(p[1]+q[1])/2]; if(inside(m[0],m[1])) p=m; else q=m; } return p; };
+    let cur=null, from=0; const push=p=>cur.push(+p[0].toFixed(4),+p[1].toFixed(4)), end=()=>{ if(cur&&cur.length>3) out.push({t:r.t,n:r.n,l:cur}); cur=null; };
+    pts.forEach((p,i)=>{ const o=pts[i-1]; if(p[3]){ if(!cur){ cur=[]; from=i; if(o) push(cut(p,o)); } if(p[2]||i===pts.length-1) push(p); }
+      else if(cur){ if(from>0&&i-from<14) cur=null; /* een snipper van minder dan zo'n 4 kilometer die er aan beide kanten weer uit loopt */ else { push(cut(o,p)); end(); } } }); end();
+  });
+  return trimmed[key]=out;
+}
 function buildPack(cfg, prune){
   const sc=cfg.scope, r=sc.region, focus=feats(r,sc), sh=cfg.show; let ctx=[];
   if(r==='wijk') ctx=GEO.gem.filter(g=>g.c!==sc.gm); else if(r==='ovgemnl') ctx=GEO.prov.filter(p=>p.c!=='PV23'); else if(r!=='nlprov' && r!=='nlgem' && r!=='ovnl'){ const set=codesFor(r,sc); ctx=GEO.gem.filter(g=>!set.has(g.c)); }
@@ -528,7 +557,8 @@ function buildPack(cfg, prune){
   let ctxLabels=[['Duitsland',7.36,52.74],['Duitsland',7.3,52.03],['België',4.75,51.02],['Noordzee',3.75,53.0]];
   if(nl) ctxLabels=[['Duitsland',7.75,52.3],['België',4.75,51.02],['Noordzee',3.75,53.0]];
   if(!nl) ctxLabels=ctxLabels.concat(GEO.prov.filter(p=>p.c!=='PV23').map(p=>[p.n,p.x[0],p.x[1]]));
-  let roads=sh.roads?GEO.roads:null, rivers=sh.rivers?GEO.rivers:null, places=sh.places?GEO.places:null;
+  const ctxOn=sh.context!==false, lines=(k,tol)=>!sh[k]?null:ctxOn?GEO[k]:trimLines(k,focus,tol,r+(r==='wijk'?sc.gm:r==='custom'?sc.custom.join():''));
+  let roads=lines('roads',0.5), rivers=lines('rivers',2), places=!sh.places?null:sh.places===true?GEO.places:chosenPlaces(cfg);
   const cam=cfg.anim&&cfg.anim.on?cfg.anim.cam:'none', camFrom=cam==='nl'?NLBB:cam==='ov'?GEO.ovbb:null;
   if(prune){
     const bb=[1e9,1e9,-1e9,-1e9]; focus.forEach(f=>{ RK.decode(f); bb[0]=Math.min(bb[0],f._b[0]); bb[1]=Math.min(bb[1],f._b[1]); bb[2]=Math.max(bb[2],f._b[2]); bb[3]=Math.max(bb[3],f._b[3]); });
@@ -539,7 +569,6 @@ function buildPack(cfg, prune){
     if(places) places=places.filter(p=>inB(p[1],p[2])).slice(0,260);
     ctxLabels=ctxLabels.filter(l=>inB(l[1],l[2]));
   }
-  const ctxOn=sh.context!==false;
   return { camFrom, bbox:r==='ovgemnl'?NLBB:null, focus, ctx:ctxOn?ctx:[], sea:ctxOn?GEO.sea:null, bord:ctxOn?GEO.bord:null, nl:sh.inset?GEO.nl:null, roads, rivers, places, ctxLabels:ctxOn?ctxLabels:null };
 }
 
@@ -679,8 +708,21 @@ function paneKaart(){
   return '<h2>Wat voor kaart maak je?</h2><p class="lead">Wisselen kan later altijd. Je gegevens blijven staan.</p>'+
     cards+
     '<h3>Gebied</h3><div class="f">'+sel('scope.region', REGIONS, ' data-re aria-label="Gebied"')+'</div>'+extra+
-    '<h3>Kaartlagen</h3>'+tog('show.context','Omgeving tonen','Buurgemeenten, provincies en Duitsland als rustige achtergrond')+tog('show.places','Plaatsnamen','De grootste kernen, automatisch zonder overlap')+tog('show.rivers','Rivieren','IJssel, Vecht en andere grote rivieren')+tog('show.roads','Snelwegen','Indicatief hoofdwegennet, niet geschikt voor exacte routes')+tog('show.inset','Overzichtskaartje','Klein kaartje van Nederland met het gebied gemarkeerd')+tog('show.scale','Schaalbalk')+tog('show.north','Noordpijl');
+    '<h3>Namen op de kaart</h3>'+field('Plaatsnamen', sel('show.places', PLACE_OPTS, ' data-re'), S.show.places==='tien'?esc(GEO.kernen.slice(0,10).map(p=>p[0]).join(', ')+'. Naar inwonertal van de plaats, niet van de gemeente.'):'')+(S.show.places==='eigen'?placePicker():'')+'<div class="note warn" id="plMiss" hidden></div>'+
+    field(r==='wijk'?'Wijknamen':r==='nlprov'||r==='ovnl'?'Provincienamen':'Gemeentenamen', seg('show.areaLabels',[['auto','Waar het past'],['all','Zoveel mogelijk'],['none','Geen']]), 'Deze gaan uit zodra je hierboven plaatsen kiest. Je kunt ze daarna weer aanzetten.')+
+    '<h3>Kaartlagen</h3>'+tog('show.context','Omgeving tonen','Buurgemeenten, provincies en Duitsland als rustige achtergrond. Uit: ook rivieren en snelwegen stoppen bij de grens')+tog('show.rivers','Rivieren','IJssel, Vecht en andere grote rivieren')+tog('show.roads','Snelwegen','Indicatief hoofdwegennet, niet geschikt voor exacte routes')+tog('show.inset','Overzichtskaartje','Klein kaartje van Nederland met het gebied gemarkeerd')+tog('show.scale','Schaalbalk')+tog('show.north','Noordpijl');
 }
+const PLACE_OPTS=[['false','Geen plaatsnamen'],['zwolle','Alleen Zwolle'],['vier','Zwolle, Hengelo, Enschede en Deventer'],['tien','De 10 grootste plaatsen van Overijssel'],['eigen','Zelf plaatsen kiezen'],['true','Automatisch, zoveel als er past']];
+let placesOpen=true, placeQ='';
+const placeWhere=p=>{ const g=GEO.byCode[p[4]]; return g?(g.p==='PV23'?g.n.replace(/ \(.*\)$/,''):GEO.provName[g.p]):''; };
+function placeChips(){ const a=chosenPlaces(S); return a.length?a.map(p=>'<span class="chip">'+esc(p[0])+'<button type="button" data-act="unplace" data-v="'+esc(placeKey(p))+'" aria-label="'+esc(p[0])+' weghalen">'+ui('x')+'</button></span>').join(''):'<span class="fh">Nog geen plaatsen gekozen.</span>'; }
+function placeList(){ const n=norm(placeQ), hit=p=>norm(p[0]).indexOf(n)>-1, on=new Set(S.placeSel), ab=(a,b)=>a[0].localeCompare(b[0],'nl'); let l=GEO.kernen.filter(p=>!n||hit(p)).sort(ab);
+  if(n){ const k=new Set(GEO.kernen); l=l.concat(GEO.places.filter(p=>p[3]>0&&!k.has(p)&&hit(p)).sort(ab)).slice(0,60); }
+  return l.length?l.map(p=>{ const w=placeWhere(p), buiten=(GEO.byCode[p[4]]||{}).p!=='PV23'; return '<label><input type="checkbox" data-place="'+esc(placeKey(p))+'"'+(on.has(placeKey(p))?' checked':'')+'><span>'+esc(p[0])+(buiten&&w?'<small>'+esc(w)+'</small>':'')+'</span></label>'; }).join(''):'<p>Geen plaats gevonden met deze naam.</p>'; }
+function placePicker(){ return '<div class="chips" id="plChips">'+placeChips()+'</div><details class="pick" id="plPick"'+(placesOpen?' open':'')+'><summary><span>Kies plaatsen</span>'+ui('chev')+'</summary>'+srch('id="plQ" value="'+esc(placeQ)+'" placeholder="Zoek een plaats" aria-label="Zoek een plaats"')+'<div class="checks" id="plList">'+placeList()+'</div></details>'; }
+/* gekozen plaatsen die nu niet op de kaart staan, met de reden */
+function placeMiss(){ const el=$('#plMiss'); if(!el) return; const f=S.show.places&&S.show.places!==true&&inst&&inst.last&&inst.last(), m=(f&&f.missed)||[], n=w=>m.filter(x=>x[1]===w).map(x=>x[0]), uit=n('uit'), vol=n('vol'), t=[];
+  if(uit.length) t.push('<b>Buiten de kaart:</b> '+esc(uit.join(', '))+'.'); if(vol.length) t.push('<b>Past er niet bij:</b> '+esc(vol.join(', '))+'.'); el.innerHTML=t.join('<br>'); el.hidden=!t.length; }
 function dataStat(){ const fs=buildPack(S).focus, n=fs.filter(f=>S.data.rows[f.c] && String(S.data.rows[f.c].r||'').trim()!=='').length, sc=RK.buildScale(S,fs,RK.themeOf(S)); return '<b>'+n+' van '+fs.length+'</b> gebieden ingevuld'+(n? ', herkend als '+(sc&&sc.kind==='cat'?'categorieën':'getallen'):'')+(S.type==='symbol'&&n&&!sc?'. Een symbolenkaart heeft getallen nodig':'')+'<i style="--p:'+Math.round(n/Math.max(1,fs.length)*100)+'%"></i>'; }
 const ops=(t,i,n,hidden)=>{ const b=(a,icon,l,off)=>'<button type="button" class="icon sq" data-act="op" data-v="'+t+':'+i+':'+a+'" data-tip="'+l+'" aria-label="'+l+'"'+(off?' disabled':'')+'>'+ui(icon)+'</button>';
   return '<div class="ops">'+b('up','up','Omhoog',i===0)+b('down','down','Omlaag',i===n-1)+b('dup','copy','Dupliceren')+b('hide',hidden?'eyeoff':'eye',hidden?'Weer tonen':'Verbergen')+
@@ -831,8 +873,7 @@ function paneStijl(){
     }
   }
   if(S.type==='symbol') h+='<h3>Cirkels</h3>'+sws('data-set="symbol.color"',S.symbol.color)+'<label class="f" style="margin-top:12px"><span class="fl">Grootste cirkel</span><input type="range" id="f-symbol-max" data-k="symbol.max" data-num min="12" max="60" value="'+S.symbol.max+'" style="width:100%"></label>';
-  if(S.type!=='street') h+='<h3>Labels op de kaart</h3>'+field('Namen van gebieden', seg('show.areaLabels',[['auto','Waar het past'],['all','Zoveel mogelijk'],['none','Geen']]));
-  if(S.type!=='locator' && S.type!=='street') h+=tog('show.valueLabels','Waarden in de kaart','Toont het cijfer in elk gebied waar ruimte is')+tog('show.legend','Legenda tonen');
+  if(S.type!=='locator' && S.type!=='street') h+='<h3>Labels op de kaart</h3>'+tog('show.valueLabels','Waarden in de kaart','Toont het cijfer in elk gebied waar ruimte is')+tog('show.legend','Legenda tonen');
   h+='<h3>Interactie in de online kaart</h3>'+tog('show.tooltip','Tooltips','Naam en waarde bij aanwijzen of aantikken')+tog('show.zoom','Zoomknoppen','Lezers kunnen inzoomen en de kaart verschuiven')+(S.type==='street'?tog('show.pan','Kaart verschuifbaar','Uit: lezers zien precies jouw uitsnede'):'');
   return h;
 }
@@ -914,6 +955,7 @@ function renderPane(){
   pane.querySelectorAll('.seg button,.swb,.card,.theme,.rampb,.icb,.tabs button,.toolb').forEach(b=>b.setAttribute('aria-pressed',b.classList.contains('on')));
   $('#btnPrev').style.visibility=step===0?'hidden':'visible'; const nx=$('#btnNext'); nx.style.visibility=step===LAST?'hidden':'visible'; if(step<LAST) nx.textContent='Verder naar '+label(step+1);
   if(step===LAST) updEmbed(); if(step===ANIM) playUI(!!(play&&play.playing()));
+  placeMiss();
   const cur=step+':'+(selMarker||selShape||''); if(cur!==seen){ seen=cur; if(step===DATA) revealSel(); }
   refocus(key);
 }
@@ -1253,17 +1295,23 @@ function saveMap(){ if(!S.name) { S.name=S.text.title||'Naamloze kaart'; $('#map
   if(ls(LS_MAPS,maps)){ $('#savestate').textContent='Opgeslagen om '+new Date().toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}); toast('Opgeslagen in Mijn kaarten'); } else toast('Opslaan in de browser lukt hier niet. Download een projectbestand bij stap 6.'); }
 
 /* ---------- gebeurtenissen ---------- */
+/* keuze voor plaatsnamen: wie plaatsen kiest, wil alleen die zien, dus gemeentenamen gaan uit. Zelf kiezen begint met de plaatsen die er al stonden */
+function setPlaces(v){ v=v==='false'?false:v==='true'?true:v; if(typeof v==='string'){ S.show.areaLabels='none'; if(v==='eigen'&&!S.placeSel.length) S.placeSel=chosenKeys(S).slice(); if(v==='eigen'){ placesOpen=true; placeQ=''; } } return v; }
+function togglePlace(k,on){ const a=S.placeSel, i=a.indexOf(k); if(on&&i<0) a.push(k); if(!on&&i>-1) a.splice(i,1); commit(); $('#plChips').innerHTML=placeChips(); const c=document.querySelector('#plList [data-place="'+CSS.escape(k)+'"]'); if(c) c.checked=on; placeMiss(); }
 function bind(){
   const pane=$('#pane');
   pane.addEventListener('input', e=>{ const t=e.target;
-    if(t.dataset.k){ let v=t.type==='checkbox'?t.checked:t.value; if(t.dataset.num!==undefined||/^(data\.dec|scale\.n)$/.test(t.dataset.k)) v=+v; set(t.dataset.k,v);
-      if(t.dataset.k==='scope.region'){ S.hl.codes=v==='ovnl'?['PV23']:[]; if(v==='ovnl'&&S.type==='locator') S.show.places=false; if(inst) inst.resetView(); }
+    if(t.dataset.k){ let v=t.type==='checkbox'?t.checked:t.value; if(t.dataset.num!==undefined||/^(data\.dec|scale\.n)$/.test(t.dataset.k)) v=+v;
+      if(t.dataset.k==='show.places') v=setPlaces(v); set(t.dataset.k,v);
+      if(t.dataset.k==='scope.region'){ S.hl.codes=v==='ovnl'?['PV23']:[]; if(v==='ovnl'&&S.type==='locator'&&S.show.places===true) S.show.places=false; if(inst) inst.resetView(); }
       commit({soft:t.type!=='checkbox'&&t.tagName!=='SELECT', pane:t.dataset.re!==undefined}); return; }
     if(t.dataset.row){ const c=t.dataset.row; S.data.rows[c]=Object.assign({},S.data.rows[c],{r:t.value}); autoDec(t.value); commit({soft:1}); const d=$('#dstat'); if(d) d.innerHTML=dataStat(); return; }
     if(t.dataset.mk){ const p=t.dataset.mk.split('.'), m=S.markers[+p[0]]; if(!m) return;
       if(p[1]==='ll'){ const mm=t.value.match(/(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)/); if(!mm) return; m.lat=parseFloat(mm[1].replace(',','.')); m.lon=parseFloat(mm[2].replace(',','.')); }
       else if(p[1]==='lp'){ if(t.value==='x') m.label=false; else { m.label=true; m.lp=t.value; } } else m[p[1]]=t.value; commit({soft:1}); return; }
     if(t.dataset.custom){ const a=S.scope.custom, i=a.indexOf(t.dataset.custom); if(t.checked&&i<0) a.push(t.dataset.custom); if(!t.checked&&i>-1) a.splice(i,1); if(inst) inst.resetView(); commit(); return; }
+    if(t.dataset.place){ togglePlace(t.dataset.place,t.checked); return; }
+    if(t.id==='plQ'){ placeQ=t.value; $('#plList').innerHTML=placeList(); return; }
     if(t.dataset.sk){ const p=t.dataset.sk.split('.'), s=S.shapes[+p[0]]; if(!s) return; let v=t.type==='checkbox'?t.checked:t.value; if(t.dataset.n!==undefined){ v=parseFloat(String(v).replace(',','.')); if(isNaN(v)||v<=0) return; } s[p[1]]=v; commit({soft:t.type!=='checkbox', pane:t.type==='checkbox'}); return; }
     if(t.dataset.icq!==undefined){ pickQ=t.value; const i=+t.dataset.icq, box=$('#icg-'+i); if(box&&S.markers[i]) box.innerHTML=iconGrid(i,S.markers[i],pickQ); return; }
     if(t.id==='scrub'){ if(play.playing()) play.stop(); if(inst&&inst.setTime) inst.setTime(+t.value); $('#scrubT').textContent=(+t.value).toFixed(1).replace('.',',')+' s'; return; }
@@ -1271,13 +1319,15 @@ function bind(){
     if(t.id==='goQ') searchPlaces(t.value,'goR','goLL');
     if(t.id==='embedUrl') updEmbed();
   });
+  pane.addEventListener('toggle', e=>{ if(e.target.id==='plPick') placesOpen=e.target.open; }, true);
   pane.addEventListener('click', async e=>{ const b=e.target.closest('button'); if(!b) return; const v=b.dataset.v;
     if(b.dataset.set){ set(b.dataset.set, b.dataset.set==='anim.dur'?+v:v); commit({pane:1}); return; }
     if(b.dataset.mset){ const p=b.dataset.mset.split('.'), mk=S.markers[+p[0]]; if(!mk) return; mk[p[1]]=v; if(p[1]==='rot') mk.rot=+v; if(p[1]==='icon' && !RK.ICONS[v]){ const o=ownSym(v); if(o){ S.icons=S.icons||{}; S.icons[v]={l:o.l,w:o.w,d:o.d}; } } if(p[1]==='style'&&v==='icon'){ pickOpen=mk.id; pickQ=''; } commit({pane:1}); return; }
     if(b.dataset.sset){ const p=b.dataset.sset.split('.'), s=S.shapes[+p[0]]; if(!s) return; s[p[1]]=v; if(p[1]==='profile'&&s.way.length>1) route(s); commit({pane:1}); return; }
     if(b.dataset.cat){ S.scale.cat=S.scale.cat||{}; S.scale.cat[b.dataset.cat]=v; commit({pane:1}); return; }
     switch(b.dataset.act){
-      case 'type': if(drawId) finishDraw(); tool=null; S.type=v; if(v==='locator'){ S.show.places=true; S.show.areaLabels='none'; } else if(v!=='street'){ S.show.areaLabels='auto'; if(dataTab!=='cijfers'&&!S.markers.length) dataTab='cijfers'; } commit({pane:1}); break;
+      case 'unplace': togglePlace(v,false); { const c=$('#plChips button')||$('#plQ'); if(c) c.focus({preventScroll:true}); } break;
+      case 'type': if(drawId) finishDraw(); tool=null; S.type=v; if(v==='locator'){ S.show.places=S.show.places||true; S.show.areaLabels='none'; } else if(v!=='street'){ S.show.areaLabels=typeof S.show.places==='string'?'none':'auto'; if(dataTab!=='cijfers'&&!S.markers.length) dataTab='cijfers'; } commit({pane:1}); break;
       case 'zoomTo': if(inst&&inst.map) inst.map.easeTo({zoom:+v,duration:600}); else { S.street.view.zoom=+v; commit(); } break;
       case 'goLL': { const p=v.split(','); if(inst&&inst.flyTo) inst.flyTo(+p[0],+p[1],+p[2]); else { S.street.view={lon:+p[0],lat:+p[1],zoom:+p[2]}; commit(); } $('#goR').innerHTML=''; break; }
       case 'fitAll': if(inst&&inst.fit) inst.fit(S.markers.map(m=>[m.lon,m.lat]).concat(...S.shapes.map(s=>s.pts))); break;
@@ -1397,6 +1447,7 @@ async function boot(){
     else { const [geo, assets, rt, st] = await Promise.all([fetch('geo.json').then(r=>r.json()), fetch('assets.json').then(r=>r.json()), fetch('rt.js').then(r=>r.text()), fetch('street.js').then(r=>r.text())]); GEO=geo; ASSETS=assets; RTSRC=rt; STSRC=st; }
     LOGO={blue:ASSETS.logoBlue, white:ASSETS.logoWhite};
   }catch(e){ $('#boot').textContent='De kaartgegevens konden niet worden geladen. Ververs de pagina om het opnieuw te proberen.'; return; }
+  { const ov=new Set(GEO.gem.filter(g=>g.p==='PV23').map(g=>g.c)); GEO.kernen=GEO.places.filter(p=>p[3]>0&&ov.has(p[4])); }
   GEO.byCode={}; GEO.gem.concat(GEO.prov,GEO.wijk).forEach(f=>GEO.byCode[f.c]=f); GEO.provName={}; GEO.prov.forEach(p=>GEO.provName[p.c]=p.n); { const o=RK.decode(GEO.byCode.PV23)._b; GEO.ovbb=[o[0],o[1],o[2],o[3]]; }
   ovSet=new Set(GEO.gem.filter(g=>g.p==='PV23').map(g=>g.c)); twSet=new Set(GEO.gem.filter(g=>g.p==='PV23'&&TWENTE.indexOf(g.n)>-1).map(g=>g.c));
   $('#logo').src=LOGO.white;
