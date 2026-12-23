@@ -51,7 +51,7 @@ p{margin:0 0 10px;text-wrap:pretty}
 .top .app{font-weight:700;font-size:16px;letter-spacing:-.01em;white-space:nowrap}
 #mapname{field-sizing:content;width:260px;min-width:150px;max-width:340px;height:36px;border:1px solid transparent;border-radius:var(--r1);padding:0 12px;background:var(--vlak);font-weight:500;text-overflow:ellipsis}
 @supports (field-sizing:content){#mapname{width:auto}}
-.pillw{flex:none;font-size:12.5px;font-weight:600;line-height:26px;padding:0 11px;border-radius:999px;background:#FFE4B0;color:#5F4200;white-space:nowrap}
+.pillw i{display:none;font-style:normal;font-size:15px;font-weight:700}.pillw{flex:none;font-size:12.5px;font-weight:600;line-height:26px;padding:0 11px;border-radius:999px;background:#FFE4B0;color:#5F4200;white-space:nowrap}
 #savestate{font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .top-actions{display:flex;gap:6px;margin-left:auto;align-items:center;flex:none}
 .top-actions hr{width:1px;height:24px;border:0;background:var(--lijn);margin:0 6px}
@@ -341,6 +341,9 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 @media (max-width:1430px){#hint:not(.tool){display:none}#btnFit{margin-left:auto}}
 @media (max-width:1320px){:root{--pad:20px;--paneel:364px}#savestate{display:none}}
 @media (max-width:1180px){.top .app{display:none}:root{--paneel:348px}.stage-bar .grp>span{display:none}.stage-bar{gap:10px;padding:0 16px}.stage-body{padding:0 16px 16px}}
+/* smal venster: de lettertypemelding krimpt tot een uitroepteken, anders valt Opslaan buiten beeld */
+@media (min-width:901px) and (max-width:960px){.stage-bar .rt,.stage-bar .seg .ui{display:none}}
+@media (min-width:901px) and (max-width:1120px){.pillw{width:28px;height:28px;padding:0;display:grid;place-items:center}.pillw[hidden]{display:none}.pillw i{display:block}.pillw span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media (max-width:900px){
   html,body{height:auto}
   body{display:flex;flex-direction:column;overflow:auto}
@@ -382,7 +385,7 @@ input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;bac
 <header class="top">
   <span class="app">Kaartenmaker</span>
   <input id="mapname" type="text" aria-label="Naam van de kaart" placeholder="Naam van je kaart" autocomplete="off">
-  <span id="fontw" class="pillw" hidden data-tip="Installeer Roobert op deze computer en ververs de pagina. Tot die tijd gebruikt de kaart Arial.">Lettertype Roobert ontbreekt</span>
+  <span id="fontw" class="pillw" hidden data-tip="Lettertype Roobert ontbreekt. Installeer het op deze computer en ververs de pagina. Tot die tijd gebruikt de kaart Arial."><i aria-hidden="true">!</i><span>Lettertype Roobert ontbreekt</span></span>
   <span id="savestate" role="status"></span>
   <div class="top-actions">
     <button class="btn q" id="btnUndo" type="button"></button>
@@ -584,8 +587,9 @@ function load(cfg, keepHist){ if(play) play.stop(); S=normalize(JSON.parse(JSON.
 /* ---------- voorbeeld ---------- */
 function fakeProj(cfg){ const v=cfg.street.view, m=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360)); return r=>{ const k=512*Math.pow(2,v.zoom)*Math.max(120,r[2])/800; return {X:lon=>r[0]+r[2]/2+(lon-v.lon)*k/360, Y:lat=>r[1]+r[3]/2-(m(lat)-m(v.lat))*k/(2*Math.PI), toLL:(x,y)=>[v.lon,v.lat]}; }; }
 function streetStill(cfg,W,H){ return RK.compose(cfg,{focus:[]},W,H,{slot:true,slotFill:RK.themeOf(cfg).clear?null:RK.themeOf(cfg).st.land,logo:LOGO,proj:fakeProj(cfg)}).svg; }
+const streetWhy=w=>w+(stState==='nogl'?' van de straatkaart maken kan niet op deze computer: WebGL staat uit in je browser.':BUNDLE?' van de straatkaart maken lukt nu niet: er is geen verbinding met de kaartserver.':' van de straatkaart maken kan alleen in de losse Kaartenmaker.');
 function streetNotice(){ const f=FORMATS[fmtKey];
-  $('#mapHost').innerHTML='<div style="position:relative">'+streetStill(S,f.inter?(fmtKey==='mobile'?372:858):f.lw,f.inter?null:f.lh).replace('<svg ','<svg style="display:block;width:100%;height:auto" ')+'<div class="stn">'+(BUNDLE?'<b>De straatkaart kan niet laden</b><p>Er is geen verbinding met de kaartserver. Controleer je internetverbinding en probeer het opnieuw.</p><button class="btn blue" data-act="retrySt">Opnieuw proberen</button>':'<b>De straatkaart werkt alleen buiten Claude</b><p>Deze pagina mag geen kaarttegels van internet laden. Download de Kaartenmaker als los bestand en open dat in je browser: daar werken de straat- en routekaarten volledig, net als alle andere kaarten.</p><button class="btn blue" data-act="standalone">Download de Kaartenmaker</button>')+'</div></div>'; }
+  $('#mapHost').innerHTML='<div style="position:relative">'+streetStill(S,f.inter?(fmtKey==='mobile'?372:858):f.lw,f.inter?null:f.lh).replace('<svg ','<svg style="display:block;width:100%;height:auto" ')+'<div class="stn">'+(stState==='nogl'?'<b>Deze computer kan de straatkaart niet tekenen</b><p>In je browser staat WebGL uit. Zoek in de instellingen van je browser op “versnelling”, zet die aan en start de browser opnieuw. Lukt dat niet, vraag het dan aan de systeembeheerder of gebruik een andere computer. De andere drie kaartsoorten werken hier wel.</p><button class="btn blue" data-act="retrySt">Opnieuw proberen</button>':BUNDLE?'<b>De straatkaart kan niet laden</b><p>Er is geen verbinding met de kaartserver. Controleer je internetverbinding en probeer het opnieuw.</p><button class="btn blue" data-act="retrySt">Opnieuw proberen</button>':'<b>De straatkaart werkt alleen buiten Claude</b><p>Deze pagina mag geen kaarttegels van internet laden. Download de Kaartenmaker als los bestand en open dat in je browser: daar werken de straat- en routekaarten volledig, net als alle andere kaarten.</p><button class="btn blue" data-act="standalone">Download de Kaartenmaker</button>')+'</div></div>'; }
 function refresh(reset){
   const f=FORMATS[fmtKey], frame=$('#frame'), body=$('#stageBody'), host=$('#mapHost'), st=S.type==='street';
   if(f.inter){ frame.style.width=f.w+'px'; frame.style.maxWidth='100%'; }
@@ -600,8 +604,8 @@ function refresh(reset){
   if(st){
     if(inst && instKind!=='street'){ inst.destroy(); inst=null; }
     if(stState==='ok'){ if(!inst){ inst=RKS.mount(host,S,opts); instKind='street'; } else inst.update(S,opts); if(inst.map){ if(tool) inst.map.doubleClickZoom.disable(); else inst.map.doubleClickZoom.enable(); } }
-    else if(stState==='fail') streetNotice();
-    else if(stState!=='loading'){ stState='loading'; host.innerHTML='<div class="rk-msg" style="padding:80px 24px;text-align:center;color:#566074">Straatkaart laden…</div>'; RKS.available().then(()=>{ stState='ok'; },()=>{ stState='fail'; }).then(()=>{ if(S.type==='street'){ refresh(); renderPane(); } }); }
+    else if(stState==='fail'||stState==='nogl') streetNotice();
+    else if(stState!=='loading'){ stState='loading'; host.innerHTML='<div class="rk-msg" style="padding:80px 24px;text-align:center;color:#566074">Straatkaart laden…</div>'; RKS.available().then(()=>{ stState='ok'; },e=>{ stState=e&&e.message==='webgl'?'nogl':'fail'; }).then(()=>{ if(S.type==='street'){ refresh(); renderPane(); } }); }
     fitFrame(); return;
   }
   if(inst && instKind==='street'){ inst.destroy(); inst=null; }
@@ -665,7 +669,8 @@ async function route(s){
 async function geocode(q){ try{ const r=await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=6&fl=weergavenaam,type,centroide_ll&q='+encodeURIComponent(q)), j=await r.json(); return (j.response.docs||[]).map(d=>{ const m=/POINT\(([-\d.]+) ([-\d.]+)\)/.exec(d.centroide_ll||''); return m?{name:d.weergavenaam, type:d.type, lon:+m[1], lat:+m[2]}:null; }).filter(Boolean); }catch(e){ return []; } }
 
 /* ---------- paneel ---------- */
-const field=(label,inner,hint)=>'<label class="f"><span class="fl">'+label+'</span>'+inner+(hint?'<span class="fh">'+hint+'</span>':'')+'</label>';
+/* om een knoppengroep hoort geen <label>: een klik op de uitleg zou dan de eerste knop indrukken */
+const field=(label,inner,hint)=>{ const g=inner.indexOf('<div class="seg"')===0, t=g?'div':'label'; return '<'+t+' class="f"><span class="fl">'+label+'</span>'+(g?inner.replace('role="group"','role="group" aria-label="'+label+'"'):inner)+(hint?'<span class="fh">'+hint+'</span>':'')+'</'+t+'>'; };
 const fid=k=>'f-'+k.replace(/\./g,'-');
 const inp=(k,ph,extra)=>'<input type="text" id="'+fid(k)+'" data-k="'+k+'" value="'+esc(get(k)==null?'':get(k))+'" placeholder="'+esc(ph||'')+'"'+(extra||'')+'>';
 const tog=(k,label,hint,re)=>'<label class="tog"><input type="checkbox" id="'+fid(k)+'" data-k="'+k+'"'+(re?' data-re':'')+(get(k)?' checked':'')+'><span class="sw"></span><span>'+label+(hint?'<small>'+hint+'</small>':'')+'</span></label>';
@@ -685,14 +690,14 @@ function typeArt(type, ratio){
   if(type==='choro'){ c.data.rows=realRows(feats('ov'),'woz'); c.scale.method='quant'; }
   if(type==='symbol') c.data.rows=realRows(feats('ov'),'inw');
   if(type==='locator'){ const g=GEO.byCode.GM0163; c.hl={codes:[g.c],color:'blauw'}; c.markers=[{id:'art',name:'',lon:g.x[0],lat:g.x[1],color:'oranje',style:'pin',label:false}]; }
-  const r=RK.compose(c,buildPack(c),W,hh+40,{});
+  const r=RK.compose(c,buildPack(c),W,hh+40,{kaal:1});
   return ART[key]=r.svg.replace(/<text[\s\S]*?<\/text>/g,'').replace(/viewBox="[^"]*"/,'viewBox="0 '+(r.map[1]+8)+' '+W+' '+hh+'" preserveAspectRatio="xMidYMid slice"').replace(/role="img" aria-label="[^"]*"/,'aria-hidden="true"');
 }
 function themeArt(k){
   const T=RK.THEMES[k], key='th'+k+(T.areas||T.clear?S.area+S.letters:''); if(ART[key]) return ART[key];
   const W=200, c=base(); c.type='locator'; c.theme=k; c.area=S.area; c.letters=S.letters; c.text.credit=''; c.show.logo=false; c.show.areaLabels='none';
   const g=GEO.byCode.GM0193; c.markers=[{id:'art',name:'',lon:g.x[0],lat:g.x[1],color:'oranje',style:'dot',label:false}];
-  const r=RK.compose(c,buildPack(c),W,150,{}), m=r.map;
+  const r=RK.compose(c,buildPack(c),W,150,{kaal:1}), m=r.map;
   return ART[key]=r.svg.replace(/<text[\s\S]*?<\/text>/g,'').replace(/viewBox="[^"]*"/,'viewBox="14 '+(m[1]+10)+' '+(W-28)+' '+(m[3]-20)+'" preserveAspectRatio="xMidYMid slice"').replace(/role="img" aria-label="[^"]*"/,'aria-hidden="true"');
 }
 function paneKaart(){
@@ -884,8 +889,8 @@ function paneTekst(){
     field('Toelichting','<textarea id="f-text-sub" data-k="text.sub" rows="2" placeholder="Eén zin uitleg, bijvoorbeeld de periode of eenheid">'+esc(S.text.sub)+'</textarea>')+
     '<h3>Legenda en bron</h3>'+
     (S.type!=='locator'?field('Titel van de legenda', inp('text.legend','Bijvoorbeeld: inwoners per km²')):'')+
-    field('Bron', inp('text.source','CBS, 2026'),'Het woord Bron wordt er automatisch voor gezet.')+
-    field('Naamsvermelding', inp('text.credit','Kaart: RTV Oost'))+
+    field('Bron', inp('text.source','CBS, 2026'),'De bron van je cijfers. Het woord Bron komt er vanzelf voor.')+
+    field('Naamsvermelding', inp('text.credit','Kaart: RTV Oost'),'Hierachter staat altijd “'+(S.type==='street'?'Kaartdata © OpenStreetMap':'Kaartdata: CBS/Kadaster')+'”. Die vermelding is verplicht en kan er niet af.')+
     field('Voetnoot', inp('text.note','Optioneel'))+
     tog('show.logo','Logo van RTV Oost','Rechtsonder, blauw of wit afhankelijk van de ondergrond')+
     '<h3>Toegankelijkheid</h3>'+
@@ -912,7 +917,7 @@ function qa(){
   rows.push(['Titel', S.text.title.trim()?['ok','In orde']:['bad','Ontbreekt']]);
   if(!loc){ rows.push(['Bronvermelding', S.text.source.trim() && !/voorbeeld/i.test(S.text.source)?['ok','In orde']:S.text.source.trim()?['warn','Voorbeelddata']:['bad','Ontbreekt']]); rows.push(['Gegevens', n===fs.length?['ok',n+' van '+fs.length]:n?['warn',n+' van '+fs.length+' ingevuld']:['bad','Geen cijfers']]); }
   else rows.push(['Locaties en vormen', S.markers.length||S.hl.codes.length||S.shapes.length?['ok',(S.markers.length+S.shapes.length)+' op de kaart']:['warn','Nog leeg']]);
-  if(S.type==='street') rows.push(['Kaartdata', ['ok','© OpenStreetMap, staat in de voet']]);
+  rows.push(['Kaartdata', ['ok',(S.type==='street'?'© OpenStreetMap':'CBS/Kadaster')+', staat in de voet']]);
   if(S.show.roads && S.type!=='street') rows.push(['Snelwegen', ['warn','Indicatief']]);
   const fix={'Titel':TEKST,'Bronvermelding':TEKST,'Gegevens':DATA,'Locaties en vormen':DATA};
   return '<div class="qas">'+rows.map(r=>'<div class="qa"><span class="st '+r[1][0]+'">'+ui(r[1][0]==='ok'?'check':'alert')+'</span><span><b>'+r[0]+'</b><small>'+r[1][1]+'</small></span>'+(r[1][0]!=='ok'&&fix[r[0]]!=null?'<button type="button" class="link" data-act="goto" data-v="'+fix[r[0]]+'">Aanvullen</button>':'')+'</div>').join('')+'</div>';
@@ -1036,7 +1041,7 @@ async function exportVideo(k, seq){
   $('#dialog').innerHTML='<div class="dialog-head"><div><h2>'+(seq?'PNG-beelden maken':'Video maken')+'</h2><p class="lead">Elk beeld wordt apart getekend, zodat het resultaat scherp en vloeiend is. Laat dit venster open staan.</p></div></div><div class="prog"><i id="vidBar"></i></div><div style="display:flex;justify-content:space-between;align-items:center"><span id="vidPct" style="font-weight:600">0%</span><button class="btn sm" id="vidStop">Annuleren</button></div>';
   openModal(); $('#vidStop').onclick=()=>{ vidCancel=true; };
   try{ const blob=await (seq?makeFrames:makeVideo)(k, vidQ, p=>{ const b=$('#vidBar'); if(b){ b.style.width=(p*100).toFixed(1)+'%'; $('#vidPct').textContent=Math.round(p*100)+'%'; } }); closeModal(); await saveFile(fname()+'-'+FORMATS[k].file+(seq?'-png-reeks.zip':'.mp4'), blob); toast((seq?'PNG-beelden klaar: ':'Video klaar: ')+(blob.size/1048576).toFixed(1).replace('.',',')+' MB'); }
-  catch(e){ closeModal(); const c=e&&e.code; toast(c==='cancel'?'Video maken is gestopt.':c==='nocodec'?'Deze browser kan geen MP4 maken. Gebruik Chrome, Edge of Safari.':c==='offline'?'Een video van de straatkaart maken kan alleen in de losse Kaartenmaker.':c==='lib'?'De videosoftware kon niet worden geladen. Controleer de internetverbinding.':'De video kon niet worden gemaakt. Probeer het opnieuw.'); }
+  catch(e){ closeModal(); const c=e&&e.code; toast(c==='cancel'?'Video maken is gestopt.':c==='nocodec'?'Deze browser kan geen MP4 maken. Gebruik Chrome, Edge of Safari.':c==='offline'?streetWhy('Een video'):c==='lib'?'De videosoftware kon niet worden geladen. Controleer de internetverbinding.':'De video kon niet worden gemaakt. Probeer het opnieuw.'); }
 }
 const hav=(a,b)=>{ const R=6371000, r=Math.PI/180, dy=(b[1]-a[1])*r, dx=(b[0]-a[0])*r, q=Math.sin(dy/2)**2+Math.cos(a[1]*r)*Math.cos(b[1]*r)*Math.sin(dx/2)**2; return 2*R*Math.asin(Math.sqrt(q)); };
 function importGeo(text){
@@ -1366,7 +1371,7 @@ function bind(){
       case 'vidOut': vidOut=v; renderPane(); break;
       case 'vidKey': vidKey=v; renderPane(); break;
       case 'unhl': S.hl.codes=S.hl.codes.filter(c=>c!==v); commit({pane:1}); break;
-      case 'png': { b.disabled=true; if(S.type==='street') toast('Beeld maken: de kaart wordt op volle resolutie geladen…'); try{ await saveFile(fname()+'-'+FORMATS[v].file+'.png', await renderPNG(v)); }catch(er){ toast(S.type==='street'&&stState!=='ok'?'Een beeld van de straatkaart maken kan alleen in de losse Kaartenmaker.':'Het beeld kon niet worden gemaakt. Probeer het opnieuw.'); } b.disabled=false; break; }
+      case 'png': { b.disabled=true; if(S.type==='street') toast('Beeld maken: de kaart wordt op volle resolutie geladen…'); try{ await saveFile(fname()+'-'+FORMATS[v].file+'.png', await renderPNG(v)); }catch(er){ toast(S.type==='street'&&stState!=='ok'?streetWhy('Een beeld'):'Het beeld kon niet worden gemaakt. Probeer het opnieuw.'); } b.disabled=false; break; }
       case 'svg': { const k=FORMATS[fmtKey].inter?'f169':fmtKey; try{ saveFile(fname()+'-'+FORMATS[k].file+'.svg', await staticSVG(k)); }catch(er){ toast('Het bestand kon niet worden gemaakt.'); } break; }
       case 'html': saveFile(fname()+'.html', exportHTML()); break;
       case 'project': saveFile(fname()+'.kaart.json', JSON.stringify(S,null,1)); break;
